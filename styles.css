@@ -419,6 +419,8 @@ kbd { display: inline-block; min-width: 22px; padding: 0 5px; text-align: center
 .folder-steps li { padding-left: 14px; border-left: 3px solid var(--paper-3); }
 .folder-steps b { font-weight: 400; letter-spacing: 0.04em; }
 .folder-foot { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 22px; font-size: 18px; color: #5a4e34; }
+.folder-foot-stack { justify-content: flex-start; }
+a.key { text-decoration: none; }
 .folder .key { color: var(--paper); background: #2a2419; box-shadow: inset 2px 2px 0 #5a4e34, inset -2px -2px 0 #000, 4px 4px 0 rgba(0, 0, 0, 0.3); }
 .folder .key-danger { background: #6d1a14; }
 .folder kbd { background: #b7a473; color: var(--paper-ink); }

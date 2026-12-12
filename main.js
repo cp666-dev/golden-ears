@@ -480,6 +480,8 @@ $('btn-help').addEventListener('click', showHelp);
 $('btn-qbranch').addEventListener('click', () => openModal('dialog-qbranch'));
 
 // The Spark offer: the user's own browser lands on uaudio.com with Spark Monthly in the basket.
+// LUNA's open_url answers at once and says nothing about whether a browser appeared, so the
+// folder offers the same link as a real anchor and as text to copy, and never claims success.
 let sparkBusy = false;
 async function openSparkOffer() {
   if (sparkBusy) return;
@@ -490,16 +492,23 @@ async function openSparkOffer() {
   }
   sparkBusy = true;
   sfx.select();
+  $('spark-link').href = link.url;
+  let how = 'none';
   try {
-    const how = await L.openOffer(app.luna, link.url);
-    toast(how === 'luna' ? 'Spark Monthly is in your basket at uaudio.com.' : 'Opening uaudio.com with Spark Monthly in the basket.');
+    how = await L.openOffer(app.luna, link.url);
   } catch (e) {
     console.warn(e);
-    toast('Couldn’t open your browser. Try again.');
-  } finally {
-    setTimeout(() => (sparkBusy = false), 1200);
   }
+  $('spark-text').textContent = how === 'luna'
+    ? 'Your browser should be opening uaudio.com with Spark Monthly in the basket. If it hasn’t, use the link below.'
+    : 'uaudio.com is opening in a new tab with Spark Monthly in the basket. If your browser blocked it, use the link below.';
+  openModal('dialog-spark');
+  setTimeout(() => (sparkBusy = false), 1200);
 }
+$('spark-copy').addEventListener('click', async () => {
+  toast((await Share.copy($('spark-link').href)) ? 'Link copied. Paste it into your browser.' : 'Couldn’t reach the clipboard.');
+});
+$('spark-link').addEventListener('click', () => sfx.select());
 $('btn-spark').addEventListener('click', openSparkOffer);
 $('btn-spark-results').addEventListener('click', openSparkOffer);
 $('btn-dossier').addEventListener('click', () => {
