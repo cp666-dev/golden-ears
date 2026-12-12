@@ -321,7 +321,8 @@ const Field = (() => {
       this.root.classList.add('is-revealed');
       if (result.guess !== this.guessHz) this.setGuess(result.guess, { glide: true, silent: true });
       this.truth.classList.toggle('is-cut', round.gainDb < 0);
-      $('truth-kicker').textContent = round.gainDb < 0 ? `Cut ${round.gainDb} dB` : `Boost +${round.gainDb} dB`;
+      $('truth-kicker').textContent = round.gainDb < 0 ? `Cut \u2212${Math.abs(round.gainDb)} dB` : `Boost +${round.gainDb} dB`;
+      this.root.classList.toggle('is-cut-round', round.gainDb < 0);
       $('truth-hz').textContent = G.formatHz(round.freq);
       this.place(this.truth, round.freq);
       this.truth.classList.add('is-on');
@@ -329,6 +330,8 @@ const Field = (() => {
       this.drawReveal(true);
       const off = result.error;
       this.verdict.dataset.grade = result.grade.id;
+      // The verdict sits in the half of the field away from the answer, clear of the curve.
+      this.verdict.style.setProperty('--vx', G.toUnit(round.freq) < 0.5 ? '72%' : '28%');
       $('verdict-word').textContent = result.grade.label;
       $('verdict-sub').textContent = off < 0.01 ? 'Dead on' : `${off.toFixed(2)} octaves ${result.guess > round.freq ? 'high' : 'low'}`;
       this.verdict.classList.remove('is-on');
@@ -394,7 +397,8 @@ const Field = (() => {
       this.ghost.setAttribute('d', line);
       this.cursor.classList.add('is-on');
       this.place(this.cursor, hz);
-      this.cursorTag.textContent = `Hearing ${G.formatHz(hz)}`;
+      this.cursorTag.innerHTML = '<span class="cursor-kicker">Hearing</span><b></b>';
+      this.cursorTag.querySelector('b').textContent = G.formatHz(hz);
       this.highlightRegion(G.regionOf(hz).id);
     }
 
@@ -516,9 +520,9 @@ const Field = (() => {
       const span = base - top;
       ctx.clearRect(0, 0, W, H);
       const layers = [
-        { n: this.noises[0], freq: 3.2, speed: 0.07, amp: 0.62, alpha: 0.2 },
-        { n: this.noises[1], freq: 6.5, speed: -0.11, amp: 0.46, alpha: 0.15 },
-        { n: this.noises[2], freq: 12, speed: 0.17, amp: 0.3, alpha: 0.11 },
+        { n: this.noises[0], freq: 3.2, speed: 0.07, amp: 1.05, alpha: 0.2 },
+        { n: this.noises[1], freq: 6.5, speed: -0.11, amp: 0.78, alpha: 0.15 },
+        { n: this.noises[2], freq: 12, speed: 0.17, amp: 0.5, alpha: 0.11 },
       ];
       const lv = 0.22 + this.level * 0.78;
       const smooth = (e) => e * e * (3 - 2 * e);

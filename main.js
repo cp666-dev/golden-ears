@@ -274,15 +274,23 @@ function modeArt(mode) {
   const scale = 26 / 12;
   const moves = MODE_ART[mode.id] ?? MODE_ART.engineer;
   let d = '';
+  let cut = '';
+  let inCut = false;
   for (let i = 0; i <= 60; i++) {
     const u = i / 60;
     const hz = G.fromUnit(0.1 + u * 0.8);
     let db = 0;
     for (const m of moves) db += G.bellDb(hz, G.fromUnit(0.1 + m.u * 0.8), m.db, m.q);
-    d += `${i ? 'L' : 'M'}${(u * w).toFixed(1)} ${(zero - db * scale).toFixed(1)}`;
+    const pt = `${(u * w).toFixed(1)} ${(zero - db * scale).toFixed(1)}`;
+    d += `${i ? 'L' : 'M'}${pt}`;
+    // Cuts are drawn in the cut colour, as on the field.
+    if (db < -0.25) {
+      cut += `${inCut ? 'L' : 'M'}${pt}`;
+      inCut = true;
+    } else inCut = false;
   }
   const lines = [0.25, 0.5, 0.75].map((u) => `<line class="grid-line" x1="${u * w}" x2="${u * w}" y1="6" y2="${h - 6}"/>`).join('');
-  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${lines}<line class="grid-line" x1="0" x2="${w}" y1="${zero}" y2="${zero}"/><path class="area" d="${d}L${w} ${zero}L0 ${zero}Z"/><path class="curve" d="${d}"/></svg>`;
+  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${lines}<line class="grid-line" x1="0" x2="${w}" y1="${zero}" y2="${zero}"/><path class="area" d="${d}L${w} ${zero}L0 ${zero}Z"/><path class="curve" d="${d}"/>${cut ? `<path class="curve curve-cut" d="${cut}"/>` : ''}</svg>`;
 }
 
 function renderModes() {
@@ -356,8 +364,9 @@ function renderDaily() {
   $('btn-daily').hidden = played;
   $('btn-daily-share').hidden = !played;
   $('daily-done').hidden = !played;
-  $('daily-title').textContent = played ? 'Done for today' : 'Today’s five';
-  $('daily-sub').textContent = played ? 'Same five tomorrow for everyone. Well, different five.' : 'Third-octave bands, studio-sized boosts. One go per day.';
+  $('daily-title').textContent = played ? 'Done for today' : 'Today’s set';
+  $('daily-sub').textContent = played ? 'Back tomorrow with five new rounds.' : 'Third-octave bands, studio-sized boosts. One go per day.';
+  $('daily-ghost').hidden = played;
   if (played) {
     $('daily-score').textContent = Fx.format(app.profile.daily[today]);
     const bars = $('daily-bars');
@@ -384,8 +393,10 @@ function renderDaily() {
 
 function renderHome() {
   const streak = G.dailyStreak(app.profile, G.dayKey());
-  $('chip-streak-value').textContent = String(streak);
+  $('chip-streak-value').textContent = streak ? String(streak) : '';
+  $('chip-streak').querySelector('.stat-chip-label').textContent = streak ? 'day streak' : 'Start a streak';
   $('chip-streak').classList.toggle('is-hot', streak > 0);
+  $('chip-rounds').hidden = app.profile.rounds === 0;
   $('chip-rounds-value').textContent = Fx.format(app.profile.rounds);
   renderDaily();
   renderModes();
@@ -510,6 +521,7 @@ async function startRound(i) {
   field.reset();
   $('breakdown').classList.remove('is-on');
   $('stage-prompt').classList.remove('has-breakdown');
+  document.querySelector('.deck').classList.remove('is-reveal');
   $('timer-fill').style.transform = 'scaleX(1)';
   $('hud-round').textContent = String(i + 1);
   [...$('pips').children].forEach((li, n) => li.classList.toggle('is-current', n === i));
@@ -552,12 +564,16 @@ async function startRound(i) {
 function runTimer(g, i) {
   const fill = $('timer-fill');
   const wrap = fill.parentElement;
+  const label = $('timer-label');
+  label.textContent = 'Speed bonus +150';
   wrap.classList.remove('is-spent');
   const step = () => {
     if (app.game !== g || g.index !== i || g.phase !== 'listen') return;
     const elapsed = performance.now() - g.startedAt;
     const left = Math.min(1, Math.max(0, (30000 - elapsed) / 22000));
     fill.style.transform = `scaleX(${left.toFixed(4)})`;
+    const bonus = `Speed bonus +${Math.round(150 * left)}`;
+    if (label.textContent !== bonus) label.textContent = bonus;
     if (left === 0) {
       wrap.classList.add('is-spent');
       return;
@@ -621,17 +637,18 @@ function useHint() {
 }
 
 const GRADE_LINES = {
-  golden: ['Golden.', 'Dead on. Your ears are calibrated.'],
-  sharp: ['Sharp.', 'Right on it. An engineer would nod.'],
-  close: ['Close.', 'Right neighbourhood. Keep the streak going.'],
-  warm: ['Warm.', 'Same side of the room, wrong seat.'],
-  off: ['Not quite.', 'Happens to everyone. Drag across the field to hear where it was.'],
+  golden: 'Dead on.',
+  sharp: 'Right on it.',
+  close: 'Right neighbourhood.',
+  warm: 'Same side, wrong seat.',
+  off: 'Not this time.',
 };
 
 async function lockIn() {
   const g = app.game;
   if (!g || g.phase !== 'listen' || g.guess == null) return;
   g.phase = 'reveal';
+  document.querySelector('.deck').classList.add('is-reveal');
   const round = g.rounds[g.index];
   const elapsedMs = g.startedAt ? performance.now() - g.startedAt : 60000;
   const result = G.score(round, g.guess, g.mode, { hints: g.hints, elapsedMs, streak: g.streak });
@@ -648,9 +665,7 @@ async function lockIn() {
   paintHint();
   $('pips').children[g.index].dataset.grade = result.grade.id;
   $('pips').children[g.index].classList.remove('is-current');
-  const [main, sub] = GRADE_LINES[result.grade.id];
-  setPrompt(main, sub);
-  $('prompt-main').title = sub;
+  setPrompt(GRADE_LINES[result.grade.id], '');
   ambient.setFocus(G.toUnit(round.freq));
 
   await Fx.wait(380);
@@ -689,7 +704,7 @@ function renderBreakdown(result) {
   if (result.hintCost) { op('−'); item('Hint', Fx.format(result.hintCost), 'is-neg'); }
   if (result.multiplier > 1) { op('×'); item('Streak', result.multiplier.toFixed(1)); }
   op('=');
-  item(result.grade.label, `+${Fx.format(result.total)}`, 'is-total');
+  item('Round', `+${Fx.format(result.total)}`, 'is-total');
   el.innerHTML = parts.join('');
   el.classList.add('is-on');
   $('stage-prompt').classList.add('has-breakdown');
@@ -824,7 +839,7 @@ function renderResults(g, previousBest) {
       <span class="rr-axis" title="">
         <span class="rr-span" style="left:${Math.min(tu, gu)}%;width:${Math.abs(tu - gu)}%"></span>
         <span class="rr-dot is-truth${r.round.gainDb < 0 ? ' is-cut' : ''}" style="left:${tu}%"></span>
-        <span class="rr-dot is-guess" style="left:${gu}%"></span>
+        <span class="rr-dot is-guess${Math.abs(tu - gu) < 1 ? ' is-hit' : ''}" style="left:${gu}%"></span>
       </span>
       <span class="rr-grade" data-grade="${r.grade.id}">${r.grade.label}</span>
       <span class="rr-pts">${Fx.format(r.total)}</span>`;

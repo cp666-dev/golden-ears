@@ -41,6 +41,7 @@
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1h-4v-5.5h-5V20h-4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
     <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21c3.87 0 6.5-2.6 6.5-6.2 0-3.9-3.2-6.3-4.4-10.3-2.6 1.6-3.7 4-3.7 6.2-1-.6-1.6-1.7-1.8-2.9C6.9 9.4 5.5 11.7 5.5 14.8 5.5 18.4 8.13 21 12 21Z" fill="currentColor"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M5 10v4M9 6.5v11M13 9v6M17 7.5v9M21 11v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-ear" viewBox="0 0 24 24"><path d="M7 9.5a5 5 0 1 1 10 0c0 2.4-1.5 3.6-2.6 4.6-1 .9-1.4 1.6-1.4 2.9a3 3 0 0 1-5.6 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M9.6 9.8a2.4 2.4 0 1 1 4.1 1.7c-.5.5-1.2.8-1.2 1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
   </svg>
 
@@ -83,13 +84,13 @@
   <!-- Home ------------------------------------------------------------------------------- -->
   <section class="screen" id="screen-home" aria-labelledby="home-title" hidden>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Golden <em>Ears</em></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Golden <em>Ears</em></span></div>
       <div class="topbar-stats">
         <div class="stat-chip" id="chip-streak" title="Days in a row you’ve played the Daily Ear">
           <svg class="icon"><use href="#i-flame"/></svg><span id="chip-streak-value">0</span><span class="stat-chip-label">day streak</span>
         </div>
-        <div class="stat-chip" title="Rounds played">
-          <svg class="icon"><use href="#i-ear"/></svg><span id="chip-rounds-value">0</span><span class="stat-chip-label">rounds</span>
+        <div class="stat-chip" id="chip-rounds" title="Rounds played">
+          <svg class="icon"><use href="#i-wave"/></svg><span id="chip-rounds-value">0</span><span class="stat-chip-label">rounds</span>
         </div>
       </div>
       <div class="topbar-actions">
@@ -112,9 +113,10 @@
           </div>
           <div class="daily-body">
             <div class="daily-copy">
-              <h3 class="daily-title" id="daily-title">Today’s five</h3>
+              <h3 class="daily-title" id="daily-title">Today’s set</h3>
               <p class="daily-sub" id="daily-sub">Third-octave bands, studio-sized boosts. One go per day.</p>
             </div>
+            <div class="daily-ghost" id="daily-ghost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
             <div class="daily-done" id="daily-done" hidden>
               <div class="daily-score"><span id="daily-score">0</span><small>pts</small></div>
               <div class="daily-bars" id="daily-bars" aria-hidden="true"></div>
@@ -179,7 +181,7 @@
         <div class="field-bands" id="field-bands" aria-hidden="true"></div>
         <div class="field-mask field-mask-left" id="mask-left" aria-hidden="true"></div>
         <div class="field-mask field-mask-right" id="mask-right" aria-hidden="true"></div>
-        <svg class="field-curve" id="field-curve" aria-hidden="true" preserveAspectRatio="none"></svg>
+        <svg class="field-curve" id="field-curve" aria-hidden="true"></svg>
         <div class="field-cursor" id="field-cursor" aria-hidden="true"><span class="cursor-line"></span><span class="cursor-tag" id="cursor-tag">1 kHz</span></div>
         <div class="field-pin" id="field-pin" aria-hidden="true">
           <span class="pin-line"></span>
@@ -224,7 +226,7 @@
 
       <div class="deck-right">
         <button class="btn btn-secondary" id="btn-hint" aria-label="Narrow it down">
-          <svg class="icon"><use href="#i-scope"/></svg><span>Narrow it down</span><span class="hint-dots" id="hint-dots" aria-hidden="true"><i></i><i></i></span>
+          <svg class="icon"><use href="#i-scope"/></svg><span class="hint-long">Narrow it down</span><span class="hint-short">Hint</span><span class="hint-dots" id="hint-dots" aria-hidden="true"><i></i><i></i></span>
         </button>
         <button class="btn btn-primary btn-lock" id="btn-lock" disabled>
           <span id="lock-label">Click the field to guess</span><svg class="icon"><use href="#i-arrow"/></svg>
@@ -274,7 +276,7 @@
       <ol class="steps">
         <li class="step">
           <span class="step-art step-art-ab" aria-hidden="true"><span>Flat</span><span class="on">EQ</span></span>
-          <span class="step-text"><b>Compare</b>Flip between the flat mix and the EQ’d one with <kbd>B</kbd>. Something got louder (or, in Golden Ears mode, quieter). Listen for what changed.</span>
+          <span class="step-text"><b>Compare</b>Flip between the flat mix and the EQ’d one with <kbd>B</kbd>. One band got louder (or, in Mastering mode, quieter). Listen for what changed.</span>
         </li>
         <li class="step">
           <span class="step-art step-art-field" aria-hidden="true"><i></i></span>
@@ -282,11 +284,13 @@
         </li>
         <li class="step">
           <span class="step-art step-art-score" aria-hidden="true">+870</span>
-          <span class="step-text"><b>Lock in</b>Closer scores more, a quick answer earns a speed bonus, and good rounds in a row stack a multiplier. Stuck? Narrow it down, for a quarter of the round’s points.</span>
+          <span class="step-text"><b>Lock in</b>Closer scores more, a quick answer earns a speed bonus, and good rounds in a row stack a multiplier. Stuck? Each hint halves the search area and costs a quarter of the round’s points.</span>
         </li>
       </ol>
-      <p class="dialog-foot">Every sound is LUNA’s real engine and its real Qi EQ, running right here.</p>
-      <button class="btn btn-primary" data-close>Got it</button>
+      <div class="dialog-actions dialog-actions-split">
+        <p class="dialog-foot">Every sound runs live through LUNA’s engine and its Qi EQ.</p>
+        <button class="btn btn-primary" data-close>Got it</button>
+      </div>
     </div>
   </div>
 

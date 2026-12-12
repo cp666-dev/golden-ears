@@ -43,7 +43,7 @@ const GoldenGame = (() => {
     engineer: {
       id: 'engineer',
       name: 'Engineer',
-      tagline: 'Third-octave bands. A studio-sized move.',
+      tagline: 'Third-octaves. A studio-sized move.',
       detail: '21 bands · +9 dB',
       bands: THIRD_OCTAVE_BANDS,
       range: [90, 11000],
@@ -55,8 +55,8 @@ const GoldenGame = (() => {
     },
     golden: {
       id: 'golden',
-      name: 'Golden Ears',
-      tagline: 'Any frequency, boost or cut. No mercy.',
+      name: 'Mastering',
+      tagline: 'Any frequency. Boost or cut.',
       detail: 'Continuous · ±6 dB',
       bands: null,
       range: [60, 12000],
@@ -75,8 +75,8 @@ const GoldenGame = (() => {
     { id: 'golden', label: 'Golden', max: 0.25 },
     { id: 'sharp', label: 'Sharp', max: 0.6 },
     { id: 'close', label: 'Close', max: 1 },
-    { id: 'warm', label: 'Warm', max: 2 },
-    { id: 'off', label: 'Off', max: Infinity },
+    { id: 'warm', label: 'Wide', max: 2 },
+    { id: 'off', label: 'Missed', max: Infinity },
   ];
 
   const HINT_PENALTY = 0.25;
