@@ -1,50 +1,95 @@
-// Golden Ears: the app. Boots the engine, builds the game's session, and runs the screens:
-// boot -> home -> game -> results. Engine work lives in logic.js and the rules in game.js.
+// Golden Ears: the app. Boots the engine behind the gun barrel, keeps HQ, runs missions and
+// the debrief. Engine work lives in logic.js, the rules in game.js, the agent in ui/poly.js.
 
 const G = globalThis.GoldenGame;
 const L = globalThis.AddOnLogic;
 const $ = (id) => document.getElementById(id);
 const STORE_ID = 'com.cp.golden_ears';
+const STAGE_W = 1280;
+const STAGE_H = 800;
 
 const sfx = new Fx.Sfx();
-const sparks = new Fx.Sparks($('sparks'));
-const ambient = new Fx.Ambient($('ambient'));
+const stage = $('stage');
+const sparks = new Fx.Sparks($('sparks'), stage);
 
 const app = {
   luna: undefined,
   rig: undefined,
   songs: [],
   profile: G.emptyProfile(),
-  settings: { sfx: true, seenHelp: false },
+  settings: { sfx: true, seenHelp: false, cheats: {} },
   store: undefined,
   screen: 'boot',
   game: undefined,
+  engineReady: false,
+  titleShown: false,
 };
 
-// Song artwork: a warm conic swirl per song, no images to load.
-const ART = [
-  'conic-gradient(from 200deg, #ffcf86, #b8572f, #3a1d14, #f0a35e, #ffcf86)',
-  'conic-gradient(from 40deg, #f6e0b5, #8b6a45, #2b2219, #d9b27a, #f6e0b5)',
-  'conic-gradient(from 120deg, #ffe7ad, #c98f3c, #241a10, #8a7a5c, #ffe7ad)',
-  'conic-gradient(from 300deg, #f3d9a7, #a0703f, #1f1913, #e2b874, #f3d9a7)',
+const TAGLINES = ['LICENSED TO EQ', 'NOBODY MIXES IT BETTER', 'FOR YOUR EARS ONLY', 'THE SPY WHO LOVED MIDS', 'SHAKEN, NOT CLIPPED', 'LIVE AND LET DITHER'];
+const INTEL = [
+  'Four tracks intercepted. One band in each is lying.',
+  'The suspect favours bells. Q is not a fan.',
+  'Today’s mission is the same for every agent in the field.',
+  'Every sound you hear runs live through LUNA’s engine.',
+  'Headphones recommended. Laptop speakers are a desk job.',
+  'The flat mix is your alibi. The EQ is the crime scene.',
 ];
-const songById = (id) => app.songs.find((s) => s.id === id);
-const artFor = (id) => ART[Math.max(0, app.songs.findIndex((s) => s.id === id)) % ART.length];
+const CLEARANCE_ORDER = ['D', 'C', 'B', 'A', 'S'];
+const CHEATS = { big_head: 'BIG HEAD', golden_mic: 'GOLDEN MIC' };
 
-// Screens ---------------------------------------------------------------------------------
+const songById = (id) => app.songs.find((s) => s.id === id);
+
+// Stage scaling ---------------------------------------------------------------------------
+function fitStage() {
+  const s = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H);
+  const x = Math.floor((innerWidth - STAGE_W * s) / 2);
+  const y = Math.floor((innerHeight - STAGE_H * s) / 2);
+  stage.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+  document.documentElement.style.setProperty('--stage-scale', String(s));
+}
+addEventListener('resize', fitStage);
+fitStage();
+
+// Agent and the three viewports -----------------------------------------------------------
+const agent = new Poly.Agent();
+const views = {
+  home: new Poly.Renderer($('agent-home'), 190, 235, { background: '#07100b' }),
+  game: new Poly.Renderer($('agent-game'), 150, 150, { background: '#07100b' }),
+  results: new Poly.Renderer($('agent-results'), 190, 235, { background: '#07100b' }),
+};
+views.home.setCamera([0.7, 1.2, 3.3], [0, 0.95, 0], 50);
+views.game.setCamera([0.9, 1.3, 3.1], [0.15, 1.05, 0], 50);
+views.results.setCamera([-0.6, 1.2, 3.3], [0, 0.95, 0], 50);
+const floor = Poly.floorGrid(3, 0.5);
+let agentLast = 0;
+function agentLoop(now) {
+  requestAnimationFrame(agentLoop);
+  if (document.hidden || now - agentLast < 33) return;
+  const dt = Math.min(0.1, (now - agentLast) / 1000);
+  agentLast = now;
+  agent.update(dt);
+  const view = views[app.screen];
+  if (!view) return;
+  view.render(agent.meshes(), floor);
+}
+requestAnimationFrame(agentLoop);
+
+function applyCheats() {
+  const on = app.settings.cheats ?? {};
+  agent.cheats.bigHead = !!on.big_head && !!app.profile.cheats?.big_head;
+  agent.cheats.goldenMic = !!on.golden_mic && !!app.profile.cheats?.golden_mic;
+}
+
+// Screens -----------------------------------------------------------------------------------
 function show(name) {
   if (app.screen === name) return;
   const from = $(`screen-${app.screen}`);
   const to = $(`screen-${name}`);
-  from.classList.add('is-leaving');
   from.classList.remove('is-active');
-  setTimeout(() => {
-    from.hidden = true;
-    from.classList.remove('is-leaving');
-  }, 380);
+  setTimeout(() => (from.hidden = true), 240);
   to.hidden = false;
   void to.offsetWidth;
-  requestAnimationFrame(() => to.classList.add('is-active'));
+  to.classList.add('is-active');
   app.screen = name;
   document.body.dataset.screen = name;
 }
@@ -52,14 +97,13 @@ function show(name) {
 let toastTimer;
 function toast(text) {
   const el = $('toast');
-  el.innerHTML = '<svg class="icon"><use href="#i-check"/></svg>';
-  el.append(text);
+  el.textContent = text;
   el.classList.add('is-on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('is-on'), 2200);
 }
 
-// Dialogs ---------------------------------------------------------------------------------
+// Folders (dialogs) -----------------------------------------------------------------------
 let openDialog;
 let dialogReturn;
 function openModal(id) {
@@ -67,24 +111,23 @@ function openModal(id) {
   dialogReturn = document.activeElement;
   layer.hidden = false;
   openDialog = layer;
-  layer.querySelector('.btn-primary, .btn-danger, .btn')?.focus({ focusVisible: false });
+  sfx.select();
+  layer.querySelector('.key, .toggle, button')?.focus({ focusVisible: false });
 }
 function closeModal() {
   if (!openDialog) return;
   openDialog.hidden = true;
   openDialog = undefined;
-  // Focus goes back where it was, unless that element has since been hidden (the boot screen).
+  sfx.back();
   const back = dialogReturn?.isConnected && dialogReturn.getClientRects().length ? dialogReturn : undefined;
   if (back) back.focus({ focusVisible: false });
-  else document.querySelector(`#screen-${app.screen} .btn-primary:not([hidden])`)?.focus({ focusVisible: false });
-  // A round that finished loading behind the dialog starts now.
   const deferred = app.game?.deferred;
   if (deferred) {
     app.game.deferred = undefined;
     deferred();
   }
 }
-for (const layer of document.querySelectorAll('.dialog-layer')) {
+for (const layer of document.querySelectorAll('.folder-layer')) {
   layer.addEventListener('click', (e) => {
     if (e.target === layer || e.target.closest('[data-close]')) closeModal();
   });
@@ -103,8 +146,7 @@ for (const layer of document.querySelectorAll('.dialog-layer')) {
   });
 }
 
-// Saved state -----------------------------------------------------------------------------
-// luna.storage survives updates of the Add On; web storage is the fallback when it is missing.
+// Saved state ------------------------------------------------------------------------------
 async function loadSaved() {
   try {
     app.store = app.luna.storage.context(STORE_ID);
@@ -120,28 +162,64 @@ async function loadSaved() {
       app.profile = G.emptyProfile();
     }
   }
+  app.profile.cheats ??= {};
+  app.profile.clearance ??= 'D';
+  app.settings.cheats ??= {};
   sfx.enabled = app.settings.sfx !== false;
+  applyCheats();
 }
 
+let memcardTimer;
 async function save(key) {
   const value = key === 'profile' ? app.profile : app.settings;
+  const card = $('memcard');
+  card.classList.add('is-on', 'is-busy');
+  $('memcard-text').textContent = 'SAVING DOSSIER';
   try {
     if (app.store) await app.store.set(key, value);
     else localStorage.setItem(`${STORE_ID}.${key}`, JSON.stringify(value));
+    $('memcard-text').textContent = 'DOSSIER SAVED';
   } catch (e) {
     console.warn('Golden Ears: could not save', key, e);
+    $('memcard-text').textContent = 'SAVE FAILED';
+  }
+  card.classList.remove('is-busy');
+  clearTimeout(memcardTimer);
+  memcardTimer = setTimeout(() => card.classList.remove('is-on'), 1400);
+}
+
+// Boot: the barrel plays while the engine loads --------------------------------------------
+const barrelAgent = new Poly.Agent();
+const barrel = new Barrel.Sequence($('barrel'), barrelAgent);
+barrel.onTitle = () => {
+  app.titleShown = true;
+  // The gold wash fades to black and the title cuts in, as the console versions did.
+  $('barrel').classList.add('is-gone');
+  $('boot-title').hidden = false;
+  $('logo-tag').textContent = TAGLINES[G.dayNumber(G.dayKey()) % TAGLINES.length];
+  maybePressStart();
+};
+function barrelLoop(now) {
+  if (app.screen !== 'boot') return;
+  requestAnimationFrame(barrelLoop);
+  barrel.frame(now);
+}
+requestAnimationFrame(barrelLoop);
+$('barrel').addEventListener('click', () => barrel.finish());
+
+function bootStatus(text, progress) {
+  $('boot-status').textContent = text;
+  if (progress != null) {
+    $('boot-fill').style.width = `${Math.round(progress * 100)}%`;
+    $('boot-load').setAttribute('aria-valuenow', String(Math.round(progress * 100)));
   }
 }
 
-// Boot ------------------------------------------------------------------------------------
-function bootStatus(text, progress) {
-  $('boot-status').textContent = text;
-  const bar = document.querySelector('.boot-progress');
-  bar.classList.toggle('is-indeterminate', progress == null);
-  if (progress != null) {
-    document.querySelector('.boot-progress-fill').style.transform = `scaleX(${Math.max(0.04, progress)})`;
-    bar.setAttribute('aria-valuenow', String(Math.round(progress * 100)));
-  }
+function maybePressStart() {
+  if (!app.engineReady || !app.titleShown) return;
+  $('boot-load').hidden = true;
+  $('press-start').hidden = false;
+  $('press-start').focus({ focusVisible: false });
 }
 
 async function connect() {
@@ -150,7 +228,7 @@ async function connect() {
       return await Luna.connect();
     } catch (e) {
       if (!(e instanceof Luna.NotRunning)) throw e;
-      bootStatus(attempt ? 'Waiting for LUNA. Open LUNA, or run the web build.' : 'Looking for LUNA', null);
+      bootStatus(attempt ? 'WAITING FOR LUNA' : 'LOOKING FOR LUNA', 0.02);
       await L.sleep(1500);
     }
   }
@@ -164,29 +242,24 @@ async function loadBytes(song) {
 }
 
 async function boot() {
-  const bootEl = document.querySelector('.boot');
-  bootEl.classList.remove('is-ready');
   $('boot-error').hidden = true;
-  $('boot-enter').hidden = true;
   try {
-    bootStatus('Starting the LUNA engine', null);
+    bootStatus('LOADING THE LUNA ENGINE', 0.02);
     app.luna = await connect();
-    bootStatus('Reading the set list', 0.12);
+    bootStatus('READING THE INTERCEPTS', 0.12);
     const res = await fetch('audio/songs.json');
-    if (!res.ok) throw new Error('The songs are missing from this build.');
+    if (!res.ok) throw new Error('The intercepts are missing from this build.');
     app.songs = (await res.json()).map((s) => ({ ...s, file: s.file.includes('/') ? s.file : `audio/${s.file}` }));
-    bootStatus('Opening the practice session', 0.2);
+    bootStatus('OPENING THE SAFE HOUSE', 0.2);
     const session = await L.ownSession(app.luna);
     app.rig = await L.buildRig(session, app.songs, loadBytes, (p, label) => {
-      bootStatus(label === 'EQ' ? 'Warming up the Qi EQ' : `Loading ${label}`, 0.2 + p * 0.75);
+      bootStatus(label === 'EQ' ? 'ARMING THE QI EQ' : `LOADING ${label.toUpperCase()}`, 0.2 + p * 0.75);
     });
     await loadSaved();
     wireEngine();
-    bootStatus('Ready', 1);
-    await Fx.wait(250);
-    bootEl.classList.add('is-ready');
-    $('boot-enter').hidden = false;
-    $('boot-enter').focus();
+    bootStatus('READY', 1);
+    app.engineReady = true;
+    maybePressStart();
   } catch (e) {
     console.error(e);
     showBootError(e);
@@ -199,24 +272,27 @@ function showBootError(e) {
     ? 'This page needs desktop Chrome, served with cross-origin isolation (the web build’s serve.py does this).'
     : e?.message ?? String(e);
   $('boot-error').hidden = false;
-  $('boot-enter').hidden = true;
-  document.querySelector('.boot').classList.add('is-ready');
+  $('press-start').hidden = true;
+  $('boot-load').hidden = true;
+  barrel.finish();
+  if (app.screen !== 'boot') show('boot');
 }
 
 $('boot-retry').addEventListener('click', () => location.reload());
-$('boot-enter').addEventListener('click', () => {
+$('press-start').addEventListener('click', () => {
   sfx.unlock();
-  sfx.place();
+  sfx.select();
+  agent.setMood('listen');
   renderHome();
   show('home');
   if (!app.settings.seenHelp) {
-    setTimeout(() => openModal('dialog-help'), 700);
+    setTimeout(() => openModal('dialog-help'), 500);
     app.settings.seenHelp = true;
     save('settings');
   }
 });
 
-// Engine follow: meters and the playhead -------------------------------------------------
+// Engine follow: meters and the playhead ----------------------------------------------------
 const meterBars = [...document.querySelectorAll('.np-meter i')];
 function wireEngine() {
   const { session } = app.rig;
@@ -225,81 +301,44 @@ function wireEngine() {
   master.meter.onChange(() => {
     level = master.meter.max ?? 0;
   });
-  // One frame loop for everything level-driven, transforms only.
   let shown = 0;
   const fill = $('meter-fill');
   const tick = () => {
     requestAnimationFrame(tick);
     const playing = session.transport.playing.value === true;
     const target = playing ? level : 0;
-    shown += (target - shown) * (target > shown ? 0.5 : 0.12);
-    fill.style.transform = `scaleX(${shown.toFixed(3)})`;
+    shown += (target - shown) * (target > shown ? 0.6 : 0.15);
+    // A console meter: eight steps, not a smooth bar.
+    const stepped = Math.round(shown * 8) / 8;
+    fill.style.transform = `scaleX(${stepped})`;
     meterBars.forEach((bar, i) => {
       const jitter = 0.55 + 0.45 * Math.sin(performance.now() / (90 + i * 37) + i * 1.7);
-      bar.style.transform = `scaleY(${Math.max(0.15, Math.min(1, shown * jitter * 1.4)).toFixed(3)})`;
+      bar.style.transform = `scaleY(${(Math.round(Math.max(0.1, Math.min(1, shown * jitter * 1.4)) * 6) / 6).toFixed(3)})`;
     });
-    ambient.setLevel(app.screen === 'game' ? shown : shown * 0.4);
     field.setLevel(shown);
+    agent.setLevel(shown);
   };
   requestAnimationFrame(tick);
 
   const t = session.transport;
-  const ring = $('play-ring');
   const paintPlaying = () => {
     const playing = t.playing.value === true;
-    $('play-icon').innerHTML = `<use href="#i-${playing ? 'pause' : 'play'}"/>`;
+    $('play-icon').innerHTML = playing ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/>' : '<path d="M8 5l11 7-11 7z" fill="currentColor"/>';
     $('btn-play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
-    $('now-playing').classList.toggle('is-playing', playing);
+    $('screen-game').classList.toggle('is-playing', playing);
   };
   t.playing.onChange(paintPlaying);
   paintPlaying();
-  t.location.onChange(() => {
-    const pos = L.loopPosition(app.rig);
-    ring.style.strokeDashoffset = String(182.2 * (1 - pos));
-  });
 
   app.luna.sessions.onChange(() => {
     const current = app.luna.sessions.current();
-    if (current && current.id !== session.id) {
-      showBootError(new Error('Another session was opened in LUNA. Reopen Golden Ears to keep playing.'));
-      show('boot');
-    }
+    if (current && current.id !== session.id) showBootError(new Error('Another session was opened in LUNA. Reopen Golden Ears to keep playing.'));
   });
 }
 
-// Home ------------------------------------------------------------------------------------
-// Each tier's artwork: wide and tall for Apprentice, narrower for Engineer, and a narrow
-// boost beside a cut for Golden Ears.
-const MODE_ART = {
-  apprentice: [{ u: 0.5, db: 12, q: 0.7 }],
-  engineer: [{ u: 0.5, db: 9, q: 2.2 }],
-  golden: [{ u: 0.36, db: 7, q: 4.5 }, { u: 0.7, db: -5, q: 4 }],
-};
-
-function modeArt(mode) {
-  const w = 92;
-  const h = 58;
-  const zero = 36;
-  const scale = 26 / 12;
-  const moves = MODE_ART[mode.id] ?? MODE_ART.engineer;
-  let d = '';
-  let cut = '';
-  let inCut = false;
-  for (let i = 0; i <= 60; i++) {
-    const u = i / 60;
-    const hz = G.fromUnit(0.1 + u * 0.8);
-    let db = 0;
-    for (const m of moves) db += G.bellDb(hz, G.fromUnit(0.1 + m.u * 0.8), m.db, m.q);
-    const pt = `${(u * w).toFixed(1)} ${(zero - db * scale).toFixed(1)}`;
-    d += `${i ? 'L' : 'M'}${pt}`;
-    // Cuts are drawn in the cut colour, as on the field.
-    if (db < -0.25) {
-      cut += `${inCut ? 'L' : 'M'}${pt}`;
-      inCut = true;
-    } else inCut = false;
-  }
-  const lines = [0.25, 0.5, 0.75].map((u) => `<line class="grid-line" x1="${u * w}" x2="${u * w}" y1="6" y2="${h - 6}"/>`).join('');
-  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${lines}<line class="grid-line" x1="0" x2="${w}" y1="${zero}" y2="${zero}"/><path class="area" d="${d}L${w} ${zero}L0 ${zero}Z"/><path class="curve" d="${d}"/>${cut ? `<path class="curve curve-cut" d="${cut}"/>` : ''}</svg>`;
+// HQ ---------------------------------------------------------------------------------------
+function clearanceTitle(letter) {
+  return { S: 'DOUBLE-O EARS', A: 'FIELD AGENT', B: 'ANALYST', C: 'TRAINEE', D: 'TRAINEE' }[letter] ?? 'TRAINEE';
 }
 
 function renderModes() {
@@ -308,84 +347,38 @@ function renderModes() {
   Object.values(G.MODES).forEach((mode, i) => {
     const best = app.profile.best[mode.id];
     const el = document.createElement('button');
-    el.className = 'mode reveal-up';
-    el.style.setProperty('--i', String(3 + i));
+    el.className = 'menu-item';
+    el.dataset.aim = String(0.85 - i * 0.05);
     el.setAttribute('role', 'listitem');
     el.setAttribute('aria-label', `${mode.name}: ${mode.tagline}${best ? ` Best ${best}.` : ''}`);
-    el.innerHTML = `
-      <span class="mode-art">${modeArt(mode)}</span>
-      <span class="mode-text"><span class="mode-name"></span><span class="mode-tagline"></span></span>
-      <span class="mode-meta"><span class="mode-detail"></span><span class="mode-best"></span></span>
-      <span class="mode-go" aria-hidden="true"><svg class="icon"><use href="#i-arrow"/></svg></span>`;
-    el.querySelector('.mode-name').textContent = mode.name;
-    el.querySelector('.mode-tagline').textContent = mode.tagline;
-    el.querySelector('.mode-detail').textContent = mode.detail;
-    el.querySelector('.mode-best').innerHTML = best ? `Best <b>${Fx.format(best)}</b>` : 'Not played yet';
-    el.addEventListener('mouseenter', () => sfx.hover());
+    el.innerHTML = '<span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name"></span><span class="mi-meta"></span><span class="mi-best"></span>';
+    el.querySelector('.mi-name').textContent = mode.name.toUpperCase();
+    el.querySelector('.mi-meta').textContent = mode.detail;
+    el.querySelector('.mi-best').textContent = best ? `BEST ${Fx.format(best)}` : 'NO RECORD';
+    el.title = mode.tagline;
     el.addEventListener('click', () => startGame(mode.id));
     list.append(el);
   });
 }
 
-function renderProfile() {
-  const bars = $('profile-bars');
-  bars.replaceChildren();
-  const strengths = G.regionStrengths(app.profile);
-  for (const r of strengths) {
-    const el = document.createElement('div');
-    const pct = r.strength == null ? null : Math.round(r.strength * 100);
-    el.className = `pbar${pct == null ? ' is-empty' : ''}${pct != null && pct < 22 ? ' is-low' : ''}`;
-    el.title = `${r.name} (${G.formatHz(r.lo)} to ${G.formatHz(r.hi)}): ${r.feel}`;
-    el.innerHTML = '<div class="pbar-track"><div class="pbar-fill"></div><span class="pbar-pct"></span></div><span class="pbar-name"><span class="pbar-long"></span><span class="pbar-short"></span></span>';
-    el.querySelector('.pbar-long').textContent = r.name;
-    el.querySelector('.pbar-short').textContent = r.short;
-    el.querySelector('.pbar-pct').textContent = pct == null ? '–' : `${pct}`;
-    const h = pct == null ? 100 : Math.max(4, pct);
-    el.style.setProperty('--h', `${h}%`);
-    const fillEl = el.querySelector('.pbar-fill');
-    fillEl.style.transform = 'scaleY(0)';
-    bars.append(el);
-    requestAnimationFrame(() => requestAnimationFrame(() => (fillEl.style.transform = `scaleY(${h / 100})`)));
-  }
-  const played = strengths.filter((r) => r.strength != null);
-  const note = $('profile-note');
-  if (played.length >= 3) {
-    const best = played.reduce((a, b) => (b.strength > a.strength ? b : a));
-    const worst = played.reduce((a, b) => (b.strength < a.strength ? b : a));
-    note.innerHTML = '';
-    note.append('Sharpest in the ');
-    note.append(Object.assign(document.createElement('b'), { textContent: best.name.toLowerCase() }));
-    if (worst.id !== best.id) {
-      note.append('. Work on the ');
-      note.append(Object.assign(document.createElement('b'), { textContent: worst.name.toLowerCase() }));
-    }
-    note.append('.');
-  } else {
-    note.textContent = 'Play a few rounds to map where your hearing is sharpest.';
-  }
-}
-
 let dailyTimer;
-let dailyShown; // the day the daily card is showing, for its Share button
+let dailyShown;
 function renderDaily() {
   const today = G.dayKey();
   dailyShown = today;
   const played = app.profile.daily[today] != null;
-  $('daily-number').textContent = `#${G.dayNumber(today)}`;
-  $('btn-daily').hidden = played;
-  $('btn-daily-share').hidden = !played;
+  const d = new Date(`${today}T12:00:00`);
+  $('daily-meta').textContent = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+  $('daily-tag').hidden = played;
+  $('btn-daily').disabled = played;
   $('daily-done').hidden = !played;
-  $('daily-title').textContent = played ? 'Done for today' : 'Today’s set';
-  $('daily-sub').textContent = played ? 'Back tomorrow with five new rounds.' : 'Third-octave bands, studio-sized boosts. One go per day.';
-  $('daily-ghost').hidden = played;
   if (played) {
     $('daily-score').textContent = Fx.format(app.profile.daily[today]);
     const bars = $('daily-bars');
     bars.replaceChildren();
-    (app.profile.dailyRuns[today] ?? []).forEach((a, i) => {
+    (app.profile.dailyRuns[today] ?? []).forEach((a) => {
       const bar = document.createElement('i');
-      bar.style.height = `${Math.max(8, a * 100)}%`;
-      bar.style.animationDelay = `${i * 70}ms`;
+      bar.style.height = `${Math.max(12, Math.round(a * 100))}%`;
       bars.append(bar);
     });
   }
@@ -394,7 +387,7 @@ function renderDaily() {
     const next = new Date(now);
     next.setHours(24, 0, 0, 0);
     const mins = Math.max(0, Math.round((next - now) / 60000));
-    $('daily-next').textContent = played ? `Next in ${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m` : '';
+    $('daily-next').textContent = played ? `NEXT IN ${Math.floor(mins / 60)}H ${String(mins % 60).padStart(2, '0')}M` : '';
     if (G.dayKey() !== today) renderDaily();
   };
   paintNext();
@@ -402,54 +395,165 @@ function renderDaily() {
   dailyTimer = setInterval(paintNext, 30000);
 }
 
-function renderHome() {
-  const streak = G.dailyStreak(app.profile, G.dayKey());
-  $('chip-streak-value').textContent = streak ? String(streak) : '';
-  $('chip-streak').querySelector('.stat-chip-label').textContent = streak ? 'day streak' : 'Start a streak';
-  $('chip-streak').classList.toggle('is-hot', streak > 0);
-  $('chip-rounds').hidden = app.profile.rounds === 0;
-  $('chip-rounds-value').textContent = Fx.format(app.profile.rounds);
-  renderDaily();
-  renderModes();
-  renderProfile();
-  paintSoundButton();
+let tickerTimer;
+let tickerIndex = 0;
+let tickerType;
+function runTicker() {
+  clearInterval(tickerTimer);
+  const next = () => {
+    if (app.screen !== 'home') return;
+    tickerType?.cancel();
+    tickerType = Fx.typewriter($('hq-ticker'), INTEL[tickerIndex % INTEL.length], { cps: 60 });
+    tickerIndex += 1;
+  };
+  next();
+  tickerTimer = setInterval(next, 7000);
 }
 
-function paintSoundButton() {
+function renderHome() {
+  const streak = G.dailyStreak(app.profile, G.dayKey());
+  $('hq-streak').textContent = streak ? `DAILY STREAK: ${streak} ${streak === 1 ? 'DAY' : 'DAYS'}` : 'NO ACTIVE STREAK';
+  $('hq-clearance').textContent = `CLEARANCE: ${clearanceTitle(app.profile.clearance)}`;
+  renderDaily();
+  renderModes();
+  paintQBranch();
+  runTicker();
+  agent.setMood('listen');
+}
+
+// The agent points his mic at whatever menu item is under the cursor.
+$('screen-home').addEventListener('mouseover', (e) => {
+  const item = e.target.closest('.menu-item');
+  if (!item || item.disabled) return;
+  sfx.hover();
+  agent.setMood('aim');
+  agent.aimAt(Number(item.dataset.aim ?? 0.8));
+});
+$('screen-home').addEventListener('mouseout', (e) => {
+  if (e.target.closest('.menu-item') && !e.relatedTarget?.closest('.menu-item')) agent.setMood('listen');
+});
+
+function paintQBranch() {
   const on = app.settings.sfx !== false;
   const btn = $('btn-sound');
   btn.setAttribute('aria-pressed', String(on));
-  btn.setAttribute('aria-label', on ? 'Sound effects on' : 'Sound effects off');
-  btn.title = on ? 'Sound effects on' : 'Sound effects off';
-  btn.innerHTML = `<svg class="icon"><use href="#i-${on ? 'sound' : 'mute'}"/></svg>`;
+  btn.textContent = on ? 'ON' : 'OFF';
+  for (const [id, name] of Object.entries(CHEATS)) {
+    const el = $(`btn-cheat-${id.replace('_', '')}`);
+    const unlocked = !!app.profile.cheats?.[id];
+    const active = unlocked && !!app.settings.cheats?.[id];
+    el.disabled = !unlocked;
+    el.setAttribute('aria-pressed', String(active));
+    el.textContent = unlocked ? (active ? 'ON' : 'OFF') : 'LOCKED';
+    el.title = unlocked ? name : `${name} is locked`;
+  }
 }
 
 $('btn-sound').addEventListener('click', () => {
   app.settings.sfx = app.settings.sfx === false;
   sfx.enabled = app.settings.sfx;
-  paintSoundButton();
+  paintQBranch();
   sfx.toggle(true);
   save('settings');
 });
-$('btn-help').addEventListener('click', () => openModal('dialog-help'));
+for (const id of Object.keys(CHEATS)) {
+  $(`btn-cheat-${id.replace('_', '')}`).addEventListener('click', () => {
+    app.settings.cheats[id] = !app.settings.cheats[id];
+    applyCheats();
+    paintQBranch();
+    sfx.toggle(!!app.settings.cheats[id]);
+    save('settings');
+  });
+}
+$('btn-help').addEventListener('click', () => {
+  openModal('dialog-help');
+  Fx.typewriter($('help-type'), 'M: We have a mole in the mix, 00. One frequency has been tampered with. Find it. Quietly.', { cps: 55, onKey: () => sfx.key() });
+});
+$('btn-qbranch').addEventListener('click', () => openModal('dialog-qbranch'));
+$('btn-dossier').addEventListener('click', () => {
+  renderDossier();
+  openModal('dialog-dossier');
+});
 $('btn-daily').addEventListener('click', () => startGame('daily'));
 $('btn-daily-share').addEventListener('click', async () => {
   const day = dailyShown ?? G.dayKey();
   if (app.profile.daily[day] == null) return;
   const text = G.shareText({ mode: G.DAILY, total: app.profile.daily[day], results: (app.profile.dailyRuns[day] ?? []).map((accuracy) => ({ accuracy })), day });
-  toast((await Share.copy(text)) ? 'Result copied. Paste it anywhere.' : 'Couldn’t reach the clipboard.');
+  toast((await Share.copy(text)) ? 'Report copied. Paste it anywhere.' : 'Couldn’t reach the clipboard.');
 });
 
-// Game ------------------------------------------------------------------------------------
+const photoView = new Poly.Renderer($('agent-photo'), 48, 56, { background: '#2a2f3a' });
+photoView.setCamera([0.25, 1.62, 1.55], [0, 1.58, 0], 42);
+function renderDossier() {
+  const p = app.profile;
+  photoView.render(agent.meshes(), []);
+  $('dossier-clearance').textContent = clearanceTitle(p.clearance);
+  $('dossier-games').textContent = String(p.games);
+  $('dossier-rounds').textContent = String(p.rounds);
+  $('dossier-streak').textContent = String(p.bestStreak);
+  const streak = G.dailyStreak(p, G.dayKey());
+  $('dossier-daily').textContent = `${streak} ${streak === 1 ? 'DAY' : 'DAYS'}`;
+  const strengths = G.regionStrengths(p);
+  const bars = $('profile-bars');
+  bars.replaceChildren();
+  for (const r of strengths) {
+    const pct = r.strength == null ? null : Math.round(r.strength * 100);
+    const k = Object.assign(document.createElement('span'), { className: 'ledger-k', textContent: r.name.toUpperCase() });
+    const blocks = document.createElement('span');
+    blocks.className = 'ledger-blocks';
+    for (let i = 0; i < 10; i++) {
+      const cell = document.createElement('i');
+      if (pct != null && i < Math.round(pct / 10)) cell.className = 'is-on';
+      blocks.append(cell);
+    }
+    const v = Object.assign(document.createElement('span'), { className: `ledger-v${pct == null ? ' ledger-none' : ''}`, textContent: pct == null ? 'NO DATA' : `${pct}%` });
+    bars.append(k, blocks, v);
+  }
+  const played = strengths.filter((r) => r.strength != null);
+  if (played.length >= 3) {
+    const best = played.reduce((a, b) => (b.strength > a.strength ? b : a));
+    const worst = played.reduce((a, b) => (b.strength < a.strength ? b : a));
+    $('profile-note').textContent = `Sharpest in the ${best.name.toLowerCase()}.${worst.id !== best.id ? ` The ${worst.name.toLowerCase()} need work.` : ''}`;
+  } else $('profile-note').textContent = 'Insufficient field data. Play a mission.';
+  const bests = $('dossier-bests');
+  bests.replaceChildren();
+  for (const [name, value] of [...Object.values(G.MODES).map((m) => [m.name, p.best[m.id]]), ["Today's missions", p.best.daily]]) {
+    bests.append(
+      Object.assign(document.createElement('span'), { className: 'ledger-k', textContent: name.toUpperCase() }),
+      Object.assign(document.createElement('span'), { className: 'ledger-fill' }),
+      Object.assign(document.createElement('span'), { className: `ledger-v${value ? '' : ' ledger-none'}`, textContent: value ? Fx.format(value) : 'NO RECORD' }),
+    );
+  }
+}
+
+// Missions ---------------------------------------------------------------------------------
 const field = new Field.FrequencyField({
   onGuess: (hz) => onGuess(hz),
-  onHover: () => {},
+  onHover: (hz) => {
+    agent.setMood('aim');
+    agent.aimAt(G.toUnit(hz));
+  },
   onExplore: (hz) => explore(hz),
   onExploreEnd: () => exploreEnd(),
+});
+$('field').addEventListener('pointerleave', () => {
+  const g = app.game;
+  if (!g || g.phase !== 'listen') return;
+  if (g.guess != null) agent.aimAt(G.toUnit(g.guess));
+  else agent.setMood('listen');
 });
 
 const writeAudible = L.latestOnly((on) => L.setAudible(app.rig, on));
 const writeFrequency = L.latestOnly((hz) => L.setFrequency(app.rig, hz));
+
+let radioType;
+function radio(from, text, { log = false } = {}) {
+  radioType?.cancel();
+  $('radio-from').textContent = from;
+  $('radio').classList.toggle('is-log', log);
+  radioType = Fx.typewriter($('radio-text'), text, { cps: log ? 90 : 48, onKey: () => sfx.key() });
+  return radioType.done;
+}
 
 function startGame(modeId) {
   if (app.screen === 'game') return;
@@ -458,7 +562,6 @@ function startGame(modeId) {
   const today = G.dayKey();
   if (daily && app.profile.daily[today] != null) return;
   if (daily) {
-    // One go per day: starting it counts, so closing the window can't buy a replay.
     app.profile = { ...app.profile, daily: { ...app.profile.daily, [today]: 0 }, dailyRuns: { ...app.profile.dailyRuns, [today]: [] } };
     save('profile');
   }
@@ -473,19 +576,21 @@ function startGame(modeId) {
     total: 0,
     streak: 0,
     hints: 0,
+    hintsUsed: 0,
     guess: undefined,
-    phase: 'listen',
+    phase: 'loading',
     startedAt: 0,
     bestStreak: 0,
+    timeMs: 0,
+    flicked: false,
   };
+  closeModal();
   field.setMode(mode);
-  $('hud-rounds').textContent = String(mode.rounds);
-  $('hud-mode').textContent = mode.name;
+  $('hud-rounds').textContent = String(mode.rounds).padStart(2, '0');
   $('hud-score').textContent = '0';
   paintStreak(false);
-  const pips = $('pips');
-  pips.replaceChildren(...app.game.rounds.map(() => document.createElement('li')));
-  sfx.lock();
+  $('pips').replaceChildren(...app.game.rounds.map(() => document.createElement('li')));
+  sfx.select();
   show('game');
   startRound(0);
 }
@@ -493,30 +598,24 @@ function startGame(modeId) {
 function paintStreak(bump) {
   const g = app.game;
   const mult = 1 + Math.min(0.5, 0.1 * (g?.streak ?? 0));
-  $('streak-value').textContent = `×${mult.toFixed(1)}`;
-  $('streak').classList.toggle('is-hot', (g?.streak ?? 0) > 0);
-  $('streak').title = g?.streak ? `${g.streak} good rounds in a row` : 'Land Close or better to build a streak';
+  const el = $('streak-value');
+  el.textContent = `×${mult.toFixed(1)}`;
+  el.classList.toggle('is-hot', (g?.streak ?? 0) > 0);
   if (bump) {
-    $('streak').classList.remove('bump');
-    void $('streak').offsetWidth;
-    $('streak').classList.add('bump');
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
   }
 }
 
 function setPrompt(main, sub) {
-  const el = $('stage-prompt');
-  if ($('prompt-main').textContent === main && $('prompt-sub').textContent === sub) return;
-  $('prompt-main').textContent = main;
-  $('prompt-sub').textContent = sub;
-  el.classList.remove('swap');
-  void el.offsetWidth;
-  el.classList.add('swap');
+  if ($('prompt-main').textContent !== main) $('prompt-main').textContent = main;
+  if ($('prompt-sub').textContent !== sub) $('prompt-sub').textContent = sub;
 }
 
 function paintAB(on) {
   const ab = $('ab');
-  ab.dataset.state = on ? 'eq' : 'flat';
-  for (const btn of ab.querySelectorAll('.ab-option')) btn.setAttribute('aria-checked', String((btn.dataset.ab === 'eq') === on));
+  for (const btn of ab.querySelectorAll('.switch-key')) btn.setAttribute('aria-checked', String((btn.dataset.ab === 'eq') === on));
 }
 
 /** The Flat/EQ switch. Ignored while a round loads: the engine is mid-transaction then. */
@@ -524,6 +623,11 @@ function setAB(on, { quiet = false } = {}) {
   if (!app.rig || app.game?.phase === 'loading' || app.game?.phase === 'switching') return;
   paintAB(on);
   if (!quiet) sfx.toggle(on);
+  const g = app.game;
+  if (g && on && g.phase === 'listen' && !g.flicked) {
+    g.flicked = true;
+    radio('M', 'Hear it? Point the mic at it and fire.');
+  }
   writeAudible(on).catch((e) => {
     engineError(e);
     paintAB(app.rig.slot.bypassed?.value === false);
@@ -535,6 +639,39 @@ function engineError(e) {
   toast('LUNA didn’t answer that. Try again.');
 }
 
+let briefType;
+function showBriefing(g, i, round, song) {
+  const n = g.rounds.length;
+  const verb = round.gainDb < 0 ? 'cut' : 'boost';
+  $('brief-tab').textContent = g.daily ? `TODAY'S MISSION · ${i + 1}/${n}` : `MISSION ${String(i + 1).padStart(2, '0')}/${String(n).padStart(2, '0')}`;
+  $('brief-track').textContent = song.title.toUpperCase();
+  const stamp = $('brief-stamp');
+  stamp.classList.remove('stamp-slam');
+  void stamp.offsetWidth;
+  stamp.classList.add('stamp-slam');
+  setTimeout(() => sfx.stamp(), 520);
+  const text = [
+    `CODENAME: ${round.codename.toUpperCase()}`,
+    `INTERCEPT: "${song.title}" (${song.genre}, ${song.bpm} BPM)`,
+    '',
+    'OBJECTIVES:',
+    '  a) Compare the FLAT mix with the EQ.',
+    `  b) Locate the ${verb} (${round.gainDb > 0 ? '+' : '−'}${Math.abs(round.gainDb)} dB).`,
+    '  c) Report to M.',
+    '',
+    'This folder will self-destruct, eventually.',
+  ].join('\n');
+  briefType?.cancel();
+  briefType = Fx.typewriter($('brief-type'), text, { cps: 70, onKey: () => sfx.key() });
+  $('briefing').classList.add('is-on');
+  return briefType.done;
+}
+function hideBriefing() {
+  briefType?.cancel();
+  $('briefing').classList.remove('is-on');
+}
+$('briefing').addEventListener('click', () => briefType?.cancel());
+
 async function startRound(i) {
   const g = app.game;
   const round = g.rounds[i];
@@ -542,43 +679,40 @@ async function startRound(i) {
   g.index = i;
   g.hints = 0;
   g.guess = undefined;
-  g.phase = 'loading'; // no input until the engine has the round set up
+  g.phase = 'loading';
   g.startedAt = 0;
+  g.flicked = false;
   exploring = false;
 
   field.reset();
   field.setState('locked');
-  $('breakdown').classList.remove('is-on');
-  $('stage-prompt').classList.remove('has-breakdown');
+  $('radio').classList.remove('is-log');
   document.querySelector('.deck').classList.remove('is-reveal');
   $('timer-fill').style.transform = 'scaleX(1)';
-  $('hud-round').textContent = String(i + 1);
+  $('hud-round').textContent = String(i + 1).padStart(2, '0');
+  $('hud-codename').textContent = round.codename.toUpperCase();
   [...$('pips').children].forEach((li, n) => li.classList.toggle('is-current', n === i));
-  $('np-title').textContent = song.title;
-  $('np-meta').textContent = `${song.genre} · ${song.bpm} BPM`;
-  $('np-art').style.setProperty('--art', artFor(song.id));
+  $('np-title').textContent = song.title.toUpperCase();
+  $('np-meta').textContent = `${song.genre} · ${song.bpm} BPM`.toUpperCase();
   paintLock();
   paintHint();
-  paintAB(true);
-  $('deck-hint').innerHTML = '<kbd>B</kbd> to compare';
+  paintAB(false);
+  $('ab').classList.remove('is-locked');
+  $('deck-hint').innerHTML = '<kbd>B</kbd> FLICK';
   $('deck-hint').classList.remove('is-explore');
-  if (g.mode.cuts) setPrompt('Boost or cut?', `Something moved by ${g.mode.gainDb} dB. Compare, then point at it.`);
-  else setPrompt('Where’s the boost?', 'Flip between Flat and EQ, then click the frequency you hear.');
+  setPrompt(g.mode.cuts ? 'BOOST OR CUT?' : 'LOCATE THE BOOST', 'FLAT FIRST. THEN FLICK TO EQ.');
+  document.querySelector('.scope-head').classList.remove('is-reveal');
+  agent.setMood('listen');
 
-  // The round card covers the switch while the engine changes song and hides the move.
-  const card = $('round-card');
-  $('round-card-kicker').textContent = g.daily ? `Daily Ear · Round` : 'Round';
-  $('round-card-number').textContent = String(i + 1);
-  $('round-card-song').textContent = song.title;
-  card.classList.remove('is-on');
-  void card.offsetWidth;
-  if (!Fx.reducedMotion()) card.classList.add('is-on');
-  const minCard = Fx.wait(Fx.reducedMotion() ? 0 : 900);
+  // The briefing covers the switch while the engine changes track and hides the move.
+  const typed = showBriefing(g, i, round, song);
+  const minCard = Promise.all([typed, Fx.wait(Fx.reducedMotion() ? 0 : 1600)]);
   const current = () => app.game === g && g.index === i;
   g.loading = (async () => {
     try {
       await writeAudible.settled();
-      await L.setAudible(app.rig, true);
+      // Flat first: the EQ goes out of circuit before the move is set, so nothing leaks.
+      await L.setAudible(app.rig, false);
       if (current()) await L.selectSong(app.rig, round.songId);
       if (current()) await L.setChallenge(app.rig, round);
       if (current()) await L.play(app.rig);
@@ -588,6 +722,7 @@ async function startRound(i) {
   })();
   await Promise.all([g.loading, minCard]);
   if (!current()) return;
+  hideBriefing();
   const begin = () => {
     if (!current() || g.phase !== 'loading') return;
     g.phase = 'listen';
@@ -596,24 +731,24 @@ async function startRound(i) {
     g.startedAt = performance.now();
     field.root.focus({ preventScroll: true });
     runTimer(g, i);
+    radio('M', i === 0 ? 'Flat first, 00. Flick to EQ when you’re ready. Then point.' : ['Same drill. Flat, then EQ.', 'Listen before you look.', 'Take your time. Not too much of it.', 'The bonus clock is running.'][i % 4]);
   };
   if (openDialog) g.deferred = begin;
   else begin();
 }
 
-/** The speed bonus drains along the bottom of the field: full for 8 s, gone at 30 s. */
+/** The speed bonus drains from +150 at 8 s to nothing at 30 s. */
 function runTimer(g, i) {
   const fill = $('timer-fill');
-  const wrap = fill.parentElement;
+  const wrap = $('field-timer');
   const label = $('timer-label');
-  label.textContent = 'Speed bonus +150';
   wrap.classList.remove('is-spent');
   const step = () => {
     if (app.game !== g || g.index !== i || g.phase !== 'listen') return;
     const elapsed = performance.now() - g.startedAt;
     const left = Math.min(1, Math.max(0, (30000 - elapsed) / 22000));
-    fill.style.transform = `scaleX(${left.toFixed(4)})`;
-    const bonus = `Speed bonus +${Math.round(150 * left)}`;
+    fill.style.transform = `scaleX(${(Math.round(left * 15) / 15).toFixed(4)})`;
+    const bonus = `+${Math.round(150 * left)}`;
     if (label.textContent !== bonus) label.textContent = bonus;
     if (left === 0) {
       wrap.classList.add('is-spent');
@@ -622,6 +757,7 @@ function runTimer(g, i) {
     requestAnimationFrame(step);
   };
   fill.style.transform = 'scaleX(1)';
+  label.textContent = '+150';
   requestAnimationFrame(step);
 }
 
@@ -631,22 +767,21 @@ function paintLock() {
   const label = $('lock-label');
   if (g.phase === 'reveal') {
     btn.disabled = false;
-    label.textContent = g.index + 1 >= g.rounds.length ? 'See results' : 'Next round';
+    label.textContent = g.index + 1 >= g.rounds.length ? 'DEBRIEF' : 'NEXT MISSION';
   } else if (g.guess == null) {
     btn.disabled = true;
-    label.textContent = 'Click the field to guess';
+    label.textContent = 'POINT AT THE SCOPE';
   } else {
     btn.disabled = false;
-    label.textContent = `Lock in ${G.formatHz(g.guess)}`;
+    label.textContent = `FIRE AT ${G.formatHz(g.guess)}`;
   }
 }
 
 function paintHint() {
   const g = app.game;
-  const dots = [...$('hint-dots').children];
-  dots.forEach((d, n) => d.classList.toggle('is-used', n < g.hints));
+  [...$('hint-dots').children].forEach((d, n) => d.classList.toggle('is-used', n < g.hints));
   $('btn-hint').disabled = g.phase !== 'listen' || g.hints >= G.MAX_HINTS;
-  $('btn-hint').title = `Halve the search area. Costs ${G.HINT_PENALTY * 100}% of this round’s points.`;
+  $('btn-hint').title = `Q narrows the scope. Costs ${G.HINT_PENALTY * 100}% of this round.`;
 }
 
 let lastGuessSound = 0;
@@ -656,10 +791,13 @@ function onGuess(hz) {
   const first = g.guess == null;
   g.guess = hz;
   paintLock();
-  ambient.setFocus(G.toUnit(hz));
+  agent.setMood('aim');
+  agent.aimAt(G.toUnit(hz));
   const now = performance.now();
-  if (first) sfx.place();
-  else if (now - lastGuessSound > 45) {
+  if (first) {
+    sfx.place();
+    if (!g.flicked) radio('M', 'Bold. You haven’t even heard the EQ yet.');
+  } else if (now - lastGuessSound > 45) {
     sfx.tick();
     lastGuessSound = now;
   }
@@ -669,21 +807,15 @@ function useHint() {
   const g = app.game;
   if (!g || g.phase !== 'listen' || g.hints >= G.MAX_HINTS) return;
   g.hints += 1;
+  g.hintsUsed += 1;
   const round = g.rounds[g.index];
   const win = G.hintWindow(round, g.hints, g.mode);
   field.setWindow(win);
-  sfx.hint();
+  sfx.gadget();
   paintHint();
-  setPrompt('Narrower now.', `It’s between ${G.formatHz(win[0])} and ${G.formatHz(win[1])}.`);
+  setPrompt('SCOPE NARROWED', `BETWEEN ${G.formatHz(win[0])} AND ${G.formatHz(win[1])}`);
+  radio('Q', G.Q_LINES[g.hints - 1] ?? G.Q_LINES[0]);
 }
-
-const GRADE_LINES = {
-  golden: 'Dead on.',
-  sharp: 'Right on it.',
-  close: 'Right neighbourhood.',
-  warm: 'Same side, wrong seat.',
-  off: 'Not this time.',
-};
 
 async function lockIn() {
   const g = app.game;
@@ -692,6 +824,7 @@ async function lockIn() {
   document.querySelector('.deck').classList.add('is-reveal');
   const round = g.rounds[g.index];
   const elapsedMs = g.startedAt ? performance.now() - g.startedAt : 60000;
+  g.timeMs += Math.min(elapsedMs, 60000);
   const result = G.score(round, g.guess, g.mode, { hints: g.hints, elapsedMs, streak: g.streak });
   g.streak = result.streak;
   g.bestStreak = Math.max(g.bestStreak, g.streak);
@@ -699,63 +832,60 @@ async function lockIn() {
   const before = g.total;
   g.total += result.total;
 
-  sfx.lock();
-  setAB(true, { quiet: true });
+  sfx.fire();
+  agent.setMood('fire');
+  if ($('ab').querySelector('[data-ab="eq"]').getAttribute('aria-checked') !== 'true') {
+    paintAB(true);
+    writeAudible(true).catch(engineError);
+  }
   field.reveal(round, result);
   paintLock();
   paintHint();
   $('pips').children[g.index].dataset.grade = result.grade.id;
   $('pips').children[g.index].classList.remove('is-current');
-  setPrompt(GRADE_LINES[result.grade.id], '');
-  ambient.setFocus(G.toUnit(round.freq));
+  const [line1, line2] = G.DEBRIEF[result.grade.id];
+  setPrompt(result.grade.label.toUpperCase(), `${round.gainDb < 0 ? 'CUT' : 'BOOST'} AT ${G.formatHz(round.freq)} · YOU SAID ${G.formatHz(result.guess)}`);
+  document.querySelector('.scope-head').classList.add('is-reveal');
   app.profile = G.recordRound(app.profile, round, result);
   save('profile');
 
-  // The rest is presentation; stop if the player has already moved on.
   const i = g.index;
   const still = () => app.game === g && g.index === i && g.phase === 'reveal';
-  await Fx.wait(380);
+  await Fx.wait(300);
+  if (!still()) return;
+  sfx.stamp();
+  await Fx.wait(120);
   if (!still()) return;
   sfx.verdict(result.grade.id);
+  agent.setMood({ golden: 'celebrate', sharp: 'celebrate', close: 'idle', warm: 'shrug', off: 'facepalm' }[result.grade.id]);
   const p = field.truthPoint();
-  const burst = { golden: [160, 1.35], sharp: [80, 1.1], close: [36, 0.85] }[result.grade.id];
+  const burst = { golden: [140, 1.3], sharp: [70, 1.05], close: [30, 0.8] }[result.grade.id];
   if (burst) sparks.burst(p.x, p.y, { count: burst[0], power: burst[1] });
 
-  renderBreakdown(result);
-  await Fx.wait(700);
+  await radio('M', `${line1} ${line2}`);
+  if (!still()) return;
+  await Fx.wait(250);
   if (!still()) {
     $('hud-score').textContent = Fx.format(g.total);
     return;
   }
+  // The mission log: the sum, typed line by line.
+  const rows = [['ACCURACY', Fx.format(result.base)]];
+  if (result.speed) rows.push(['SPEED', `+${Fx.format(result.speed)}`]);
+  if (result.hintCost) rows.push(['Q BRANCH', `−${Fx.format(result.hintCost)}`]);
+  if (result.multiplier > 1) rows.push(['STREAK', `×${result.multiplier.toFixed(1)}`]);
+  rows.push(['ROUND', `+${Fx.format(result.total)}`]);
+  const log = `${rows.map(([k, v]) => `${k.padEnd(10, '.')}${v.padStart(8, '.')}`).join('\n')}\n\nDRAG THE SCOPE TO HEAR\nTHE EQ ANYWHERE.`;
+  radio('LOG', log, { log: true });
   const scoreEl = $('hud-score');
   scoreEl.classList.remove('bump');
   void scoreEl.offsetWidth;
   scoreEl.classList.add('bump');
-  Fx.countUp(scoreEl, before, g.total, { ms: 900, onStep: () => sfx.count() });
+  Fx.countUp(scoreEl, before, g.total, { ms: 800, onStep: () => sfx.count() });
   paintStreak(result.hit);
   if (still()) {
     field.startExplore();
-    const hint = $('deck-hint');
-    hint.textContent = 'Drag across the field to move the EQ and hear it anywhere';
-    hint.classList.add('is-explore');
   }
-}
-
-function renderBreakdown(result) {
-  const el = $('breakdown');
-  const parts = [];
-  let i = 0;
-  const item = (label, value, cls = '') => parts.push(`<div class="bd-item ${cls}" style="--i:${i++}"><span>${label}</span><b>${value}</b></div>`);
-  const op = (sym) => parts.push(`<span class="bd-op" style="--i:${i - 0.5}">${sym}</span>`);
-  item('Accuracy', Fx.format(result.base));
-  if (result.speed) { op('+'); item('Speed', Fx.format(result.speed)); }
-  if (result.hintCost) { op('−'); item('Hint', Fx.format(result.hintCost), 'is-neg'); }
-  if (result.multiplier > 1) { op('×'); item('Streak', result.multiplier.toFixed(1)); }
-  op('=');
-  item('Round', `+${Fx.format(result.total)}`, 'is-total');
-  el.innerHTML = parts.join('');
-  el.classList.add('is-on');
-  $('stage-prompt').classList.add('has-breakdown');
 }
 
 let exploring = false;
@@ -764,8 +894,11 @@ function explore(hz) {
   if (!g || g.phase !== 'reveal') return;
   if (!exploring) {
     exploring = true;
-    setAB(true, { quiet: true });
+    paintAB(true);
+    writeAudible(true).catch(engineError);
   }
+  agent.setMood('aim');
+  agent.aimAt(G.toUnit(hz));
   writeFrequency(hz).catch(engineError);
 }
 
@@ -790,9 +923,10 @@ async function quitGame() {
   closeModal();
   const g = app.game;
   app.game = undefined;
+  hideBriefing();
   if (g) {
     try {
-      await g.loading; // let a round that is still loading finish before resetting the EQ
+      await g.loading;
       await L.stop(app.rig);
       await L.neutral(app.rig);
     } catch (e) {
@@ -814,39 +948,35 @@ async function togglePlay() {
   }
 }
 $('ab').addEventListener('click', (e) => {
-  const opt = e.target.closest('.ab-option');
+  const opt = e.target.closest('.switch-key');
   if (!opt) return;
   const on = opt.dataset.ab === 'eq';
-  if ((($('ab').dataset.state === 'eq') === on)) return;
+  if (opt.getAttribute('aria-checked') === 'true') return;
   setAB(on);
 });
 $('btn-hint').addEventListener('click', useHint);
-// After a mouse click on the deck, give the keyboard back to the field so Enter locks in
-// instead of pressing the clicked button again.
+$('btn-lock').addEventListener('click', () => (app.game?.phase === 'reveal' ? next() : lockIn()));
 document.querySelector('.deck').addEventListener('click', (e) => {
   if (e.detail > 0 && app.game?.phase === 'listen') field.root.focus({ preventScroll: true });
 });
-$('btn-lock').addEventListener('click', () => (app.game?.phase === 'reveal' ? next() : lockIn()));
 $('btn-quit').addEventListener('click', () => {
   const phase = app.game?.phase;
   if (phase !== 'listen' && phase !== 'reveal' && phase !== 'loading') return;
-  $('quit-text').textContent = app.game?.daily ? 'Your score so far counts as today’s result.' : 'Your score for this game won’t be saved.';
-  if (app.game?.daily) {
-    $('btn-quit-confirm').onclick = async () => {
-      const g = app.game;
-      $('btn-quit-confirm').onclick = null;
-      if (!g) return;
+  $('quit-text').textContent = app.game?.daily ? 'Your points so far will be filed as today’s result.' : 'The points from this mission will not be filed.';
+  $('btn-quit-confirm').onclick = async () => {
+    const g = app.game;
+    $('btn-quit-confirm').onclick = null;
+    if (!g) return;
+    if (g.daily) {
       app.profile = G.recordGame(app.profile, 'daily', g.total, g.daily, g.results.map((r) => r.accuracy));
       await save('profile');
-      quitGame();
-    };
-  } else {
-    $('btn-quit-confirm').onclick = quitGame;
-  }
+    }
+    quitGame();
+  };
   openModal('dialog-quit');
 });
 
-// Results ---------------------------------------------------------------------------------
+// Mission status -----------------------------------------------------------------------------
 async function finishGame() {
   const g = app.game;
   g.phase = 'done';
@@ -857,68 +987,86 @@ async function finishGame() {
     console.error(e);
   }
   if (app.game !== g) return;
+  const rank = G.rank(g.total, g.mode);
+  g.rank = rank;
   const previousBest = g.daily ? undefined : app.profile.best[g.mode.id];
   app.profile = G.recordGame(app.profile, g.daily ? 'daily' : g.mode.id, g.total, g.daily, g.results.map((r) => r.accuracy));
+  if (CLEARANCE_ORDER.indexOf(rank.letter) > CLEARANCE_ORDER.indexOf(app.profile.clearance)) app.profile.clearance = rank.letter;
+  let newCheat;
+  if (rank.cheat && !app.profile.cheats[rank.cheat]) {
+    app.profile.cheats = { ...app.profile.cheats, [rank.cheat]: true };
+    newCheat = rank.cheat;
+  }
   await save('profile');
-  renderResults(g, previousBest);
+  renderResults(g, previousBest, newCheat);
   show('results');
 }
 
-function renderResults(g, previousBest) {
-  const rank = G.rank(g.total, g.mode);
-  g.rank = rank;
-  $('medal-letter').textContent = rank.letter;
-  $('results-title').textContent = rank.title;
-  $('results-eyebrow').textContent = `${g.daily ? `Daily Ear #${G.dayNumber(g.daily)}` : g.mode.name} · ${g.rounds.length} rounds`;
+function renderResults(g, previousBest, newCheat) {
+  const rank = g.rank;
+  $('results-status').textContent = rank.status;
+  $('results-title').classList.toggle('is-failed', rank.status === 'FAILED');
+  $('results-eyebrow').textContent = `${g.daily ? `TODAY'S MISSION #${G.dayNumber(g.daily)}` : g.mode.name.toUpperCase()} · ${g.rounds.length} ROUNDS`;
   $('results-total').textContent = '0';
+  $('results-rank-title').textContent = rank.title.toUpperCase();
+  $('results-rank').classList.remove('is-on');
   $('results-best').hidden = !(previousBest != null && g.total > previousBest);
-  const fill = $('medal-fill');
-  fill.style.transition = 'none';
-  fill.style.strokeDashoffset = '615.75';
-  void fill.offsetWidth;
-  fill.style.transition = '';
+  $('results-cheat').hidden = !newCheat;
+  if (newCheat) $('results-cheat-name').textContent = CHEATS[newCheat];
+  $('results-tag').textContent = rank.status === 'FAILED' ? 'DEBRIEF · M IS NOT HAPPY' : 'DEBRIEF';
+  agent.setMood({ S: 'celebrate', A: 'celebrate', B: 'idle', C: 'shrug', D: 'facepalm' }[rank.letter]);
 
   const avg = g.results.reduce((s, r) => s + r.accuracy, 0) / g.results.length;
   const miss = g.results.reduce((s, r) => s + r.error, 0) / g.results.length;
-  $('results-stats').innerHTML = `
-    <div class="rstat"><span>Accuracy</span><b>${Math.round(avg * 100)}<small>%</small></b></div>
-    <div class="rstat"><span>Average miss</span><b>${miss.toFixed(2)}<small>oct</small></b></div>
-    <div class="rstat"><span>Best streak</span><b>${g.bestStreak}<small>${g.bestStreak === 1 ? 'round' : 'rounds'}</small></b></div>`;
+  const secs = Math.round(g.timeMs / 1000);
+  const rows = [
+    ['MISSION TIME', `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`],
+    ['ACCURACY', `${Math.round(avg * 100)}%`],
+    ['AVERAGE MISS', `${miss.toFixed(2)} OCT`],
+    ['HINTS FROM Q', String(g.hintsUsed)],
+    ['BEST STREAK', `${g.bestStreak} ${g.bestStreak === 1 ? 'ROUND' : 'ROUNDS'}`],
+  ];
+  const dl = $('results-stats');
+  dl.replaceChildren();
+  rows.forEach(([k, v], i) => {
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = k;
+    dd.textContent = v;
+    dt.style.setProperty('--d', `${0.4 + i * 0.35}s`);
+    dd.style.setProperty('--d', `${0.55 + i * 0.35}s`);
+    dl.append(dt, dd);
+  });
+  rows.forEach((_, i) => setTimeout(() => app.screen === 'results' && sfx.tick(), 400 + i * 350));
 
-  const rows = $('rounds');
-  rows.replaceChildren();
+  const list = $('rounds');
+  list.replaceChildren();
   g.results.forEach((r, i) => {
     const li = document.createElement('li');
     li.className = 'round-row';
-    li.style.setProperty('--i', String(i));
+    li.style.setProperty('--d', `${2.6 + i * 0.12}s`);
     const tu = G.toUnit(r.round.freq) * 100;
     const gu = G.toUnit(r.guess) * 100;
-    li.innerHTML = `
-      <span class="rr-n">${String(i + 1).padStart(2, '0')}</span>
-      <span class="rr-song"></span>
-      <span class="rr-axis" title="">
-        <span class="rr-span" style="left:${Math.min(tu, gu)}%;width:${Math.abs(tu - gu)}%"></span>
-        <span class="rr-dot is-truth${r.round.gainDb < 0 ? ' is-cut' : ''}" style="left:${tu}%"></span>
-        <span class="rr-dot is-guess${Math.abs(tu - gu) < 1 ? ' is-hit' : ''}" style="left:${gu}%"></span>
-      </span>
-      <span class="rr-grade" data-grade="${r.grade.id}">${r.grade.label}</span>
-      <span class="rr-pts">${Fx.format(r.total)}</span>`;
-    li.querySelector('.rr-song').textContent = `${songById(r.round.songId).title}`;
-    li.querySelector('.rr-axis').title = `Answer ${G.formatHz(r.round.freq)}, you said ${G.formatHz(r.guess)}`;
-    rows.append(li);
+    li.innerHTML = `<span class="rr-n">${String(i + 1).padStart(2, '0')}</span><span class="rr-axis" title=""><span class="rr-truth${r.round.gainDb < 0 ? ' is-cut' : ''}" style="left:${tu}%"></span><span class="rr-guess" style="left:${gu}%"></span></span><span class="rr-grade" data-grade="${r.grade.id}">${r.grade.label.toUpperCase()}</span>`;
+    li.querySelector('.rr-axis').title = `${r.round.codename}: answer ${G.formatHz(r.round.freq)}, you said ${G.formatHz(r.guess)}`;
+    list.append(li);
   });
 
   $('btn-again').hidden = !!g.daily;
   setTimeout(async () => {
-    fill.style.strokeDashoffset = String(615.75 * (1 - Math.min(1, g.total / G.maxScore(g.mode))));
-    await Fx.wait(500);
-    await Fx.countUp($('results-total'), 0, g.total, { ms: 1600, onStep: () => sfx.count() });
-    sfx.fanfare();
+    if (app.screen !== 'results') return;
+    $('results-rank').classList.add('is-on');
+    await Fx.countUp($('results-total'), 0, g.total, { ms: 1200, onStep: () => sfx.count() });
+    if (app.screen !== 'results') return;
+    if (rank.status === 'FAILED') sfx.failure();
+    else sfx.fanfare();
     if (rank.letter === 'S' || rank.letter === 'A') {
-      const m = $('medal').getBoundingClientRect();
-      sparks.burst(m.left + m.width / 2, m.top + m.height / 2, { count: rank.letter === 'S' ? 220 : 120, power: 1.4 });
+      const v = $('agent-results').getBoundingClientRect();
+      const s = Number(document.documentElement.style.getPropertyValue('--stage-scale')) || 1;
+      const st = stage.getBoundingClientRect();
+      sparks.burst((v.left - st.left) / s + 190, (v.top - st.top) / s + 120, { count: rank.letter === 'S' ? 200 : 110, power: 1.4 });
     }
-  }, 450);
+  }, 400 + rows.length * 350);
 }
 
 $('btn-again').addEventListener('click', () => app.game && startGame(app.game.modeId));
@@ -930,7 +1078,7 @@ $('btn-home').addEventListener('click', () => {
 $('btn-share').addEventListener('click', async () => {
   const g = app.game;
   const text = G.shareText({ mode: g.mode, total: g.total, results: g.results, day: g.daily });
-  toast((await Share.copy(text)) ? 'Result copied. Paste it anywhere.' : 'Couldn’t reach the clipboard.');
+  toast((await Share.copy(text)) ? 'Report copied. Paste it anywhere.' : 'Couldn’t reach the clipboard.');
 });
 $('btn-card').addEventListener('click', async () => {
   const g = app.game;
@@ -938,10 +1086,11 @@ $('btn-card').addEventListener('click', async () => {
   Share.download(blob, `golden-ears-${g.daily ?? g.mode.id}.png`);
   toast('Card saved.');
 });
+document.querySelectorAll('.status-actions .menu-item, .menu').forEach((el) => el.addEventListener('mouseover', (e) => e.target.closest('.menu-item') && !e.target.closest('.menu-item').disabled && app.screen !== 'home' && sfx.hover()));
 
-// Keys ------------------------------------------------------------------------------------
+// Keys ---------------------------------------------------------------------------------------
 document.addEventListener('keydown', (e) => {
-  // A game has no undo: keep LUNA's own shortcuts off the game's session.
+  // A mission has no undo: keep LUNA's own shortcuts off the game's session.
   if ((e.metaKey || e.ctrlKey) && ['z', 'Z', 'y', 's'].includes(e.key)) {
     e.preventDefault();
     return;
@@ -953,28 +1102,35 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (openDialog) return;
-  if (app.screen === 'boot' && e.key === 'Enter' && !$('boot-enter').hidden && document.activeElement !== $('boot-enter')) {
-    $('boot-enter').click();
+  if (app.screen === 'boot') {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!$('press-start').hidden) $('press-start').click();
+      else barrel.finish();
+    }
     return;
   }
   if (app.screen !== 'game' || !app.game || e.metaKey || e.ctrlKey || e.altKey) return;
   const onButton = document.activeElement?.tagName === 'BUTTON';
+  if (app.game.phase === 'loading' && e.key === 'Enter') {
+    briefType?.cancel();
+    return;
+  }
   if (e.key === ' ') {
     e.preventDefault();
     togglePlay();
   } else if (e.key === 'b' || e.key === 'B') {
     e.preventDefault();
-    setAB($('ab').dataset.state !== 'eq');
-  } else if (e.key === 'h' || e.key === 'H') {
+    setAB($('ab').querySelector('[data-ab="eq"]').getAttribute('aria-checked') !== 'true');
+  } else if (e.key === 'h' || e.key === 'H' || e.key === 'q' || e.key === 'Q') {
     e.preventDefault();
     useHint();
   } else if (e.key === 'Enter' && !onButton) {
     e.preventDefault();
-    if (!e.repeat) $('btn-lock').click(); // a held Enter must not skip reveals
+    if (!e.repeat) $('btn-lock').click();
   }
 });
 
-// Keep the loop of LUNA's undo history out of the game: no Luna.bindShortcuts here on purpose.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && app.rig && app.screen !== 'game') L.stop(app.rig).catch(() => {});
 });

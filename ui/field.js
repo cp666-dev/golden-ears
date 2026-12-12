@@ -1,48 +1,41 @@
-// Golden Ears: the frequency field. A log axis from 20 Hz to 20 kHz the player points at.
-// Crisp parts (grid, bands, markers) are DOM and SVG moved by transform; only the soft
-// energy behind them is a canvas, drawn small, at 30 fps (docs/DRAWING.md).
+// Golden Ears: the scope. A log frequency axis from 20 Hz to 20 kHz drawn like a console
+// spectrum analyser: one low-resolution canvas for the grid, the bars, the hint shutters and
+// the reveal curve, and DOM for anything with text, so the pixel font stays crisp.
 
 const Field = (() => {
   const G = globalThis.GoldenGame;
-  const SVG = 'http://www.w3.org/2000/svg';
   const $ = (id) => document.getElementById(id);
-  const svgEl = (name, attrs = {}) => {
-    const el = document.createElementNS(SVG, name);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-    return el;
-  };
 
-  // Smooth 1D value noise for the energy terrain.
-  function makeNoise(seed) {
-    const rand = G.rng(seed);
-    const table = Array.from({ length: 256 }, () => rand());
-    return (x) => {
-      const i = Math.floor(x);
-      const f = x - i;
-      const a = table[i & 255];
-      const b = table[(i + 1) & 255];
-      const s = f * f * (3 - 2 * f);
-      return a + (b - a) * s;
-    };
-  }
+  const INK = {
+    bg: '#06100a',
+    grid: '#0f2a18',
+    gridMajor: '#17402a',
+    bar: '#1f6b3a',
+    barHot: '#48c070',
+    barDim: '#123a21',
+    band: '#0b1f12',
+    bandHover: '#1a5a30',
+    bandPicked: '#8dd89a',
+    shutter: 'rgba(3, 8, 5, 0.82)',
+    pin: '#f4f4ec',
+    truth: '#e4bd5a',
+    cut: '#9fc3e6',
+    ghost: '#b7c9bd',
+    zero: '#2a5a3a',
+  };
 
   class FrequencyField {
     constructor({ onGuess, onHover, onExplore, onExploreEnd }) {
       this.root = $('field');
-      this.energy = $('field-energy');
-      this.ectx = this.energy.getContext('2d');
-      this.grid = $('field-grid');
-      this.bandsEl = $('field-bands');
+      this.canvas = $('field-canvas');
+      this.ctx = this.canvas.getContext('2d', { alpha: false });
       this.regionsEl = $('field-regions');
       this.axisEl = $('field-axis');
-      this.curve = $('field-curve');
       this.cursor = $('field-cursor');
       this.cursorTag = $('cursor-tag');
       this.pin = $('field-pin');
       this.truth = $('field-truth');
       this.verdict = $('field-verdict');
-      this.maskL = $('mask-left');
-      this.maskR = $('mask-right');
       this.cb = { onGuess, onHover, onExplore, onExploreEnd };
 
       this.mode = G.MODES.engineer;
@@ -51,18 +44,21 @@ const Field = (() => {
       this.hoverHz = undefined;
       this.window = null;
       this.round = undefined;
+      this.result = undefined;
       this.level = 0;
       this.levelTarget = 0;
-      this.noises = [makeNoise(11), makeNoise(23), makeNoise(37)];
       this.t = 0;
       this.lastFrame = 0;
-      this.peak = null; // { u, amount } glow at the answer after the reveal
-      this.lastHoverBand = undefined;
+      this.curveProgress = 0;
+      this.exploreHz = undefined;
+      this.dragging = false;
+      this.bars = Array.from({ length: 64 }, () => ({ h: 0, v: 0 }));
+      this.rand = G.rng(7);
 
       this.w = 1;
       this.h = 1;
-      this.plotTop = 56;
-      this.plotBottom = 44;
+      this.plotTop = 44;
+      this.plotBottom = 34;
       new ResizeObserver(() => this.layout()).observe(this.root);
       this.bindPointer();
       this.bindKeys();
@@ -73,8 +69,8 @@ const Field = (() => {
     get plotH() { return Math.max(1, this.h - this.plotTop - this.plotBottom); }
     xOf(hz) { return G.toUnit(hz) * this.w; }
     hzAt(x) { return G.fromUnit(x / this.w); }
+    area() { return this.window ?? G.playArea(this.mode); }
 
-    /** Where a pointer at `hz` lands: snapped to a band, kept inside the hint window. */
     resolve(hz) {
       const [lo, hi] = this.area();
       let out = Math.min(hi, Math.max(lo, hz));
@@ -85,116 +81,36 @@ const Field = (() => {
       return out;
     }
 
-    /** Where the answer can be: the hint window, else the mode's play area. */
-    area() {
-      return this.window ?? G.playArea(this.mode);
-    }
-
     layout() {
       const r = this.root.getBoundingClientRect();
-      this.w = Math.max(1, r.width);
-      this.h = Math.max(1, r.height);
-      const css = getComputedStyle(this.root);
-      this.plotTop = parseFloat(css.getPropertyValue('--plot-top')) || 56;
-      this.plotBottom = parseFloat(css.getPropertyValue('--plot-bottom')) || 44;
-      const scale = 0.5;
-      this.energy.width = Math.max(2, Math.round(this.w * scale));
-      this.energy.height = Math.max(2, Math.round(this.h * scale));
-      this.drawGrid();
-      this.drawBands();
+      // The stage is scaled by CSS; measure in stage units, not screen pixels.
+      const scale = Number(document.documentElement.style.getPropertyValue('--stage-scale')) || 1;
+      this.w = Math.max(1, r.width / scale);
+      this.h = Math.max(1, r.height / scale);
+      // Half resolution: pixels twice the size, like a 320-wide frame buffer blown up.
+      this.canvas.width = Math.max(2, Math.round(this.w / 2));
+      this.canvas.height = Math.max(2, Math.round(this.h / 2));
       this.drawRegions();
       this.drawAxis();
       this.place(this.pin, this.guessHz);
-      if (this.round && this.root.classList.contains('is-revealed')) this.drawReveal(false);
-      this.applyWindow(false);
+      if (this.round) this.place(this.truth, this.round.freq);
     }
 
     place(el, hz) {
       if (hz == null) return;
-      el.style.transform = `translateX(${this.xOf(hz).toFixed(2)}px)`;
-    }
-
-    // Static drawing ---------------------------------------------------------------------
-    drawGrid() {
-      const g = this.grid;
-      g.replaceChildren();
-      g.setAttribute('viewBox', `0 0 ${this.w} ${this.h}`);
-      const top = this.plotTop;
-      const bottom = this.h - this.plotBottom;
-      for (let decade = 10; decade <= 10000; decade *= 10) {
-        for (let m = 1; m <= 9; m++) {
-          const hz = decade * m;
-          if (hz < 20 || hz > 20000) continue;
-          const x = Math.round(this.xOf(hz)) + 0.5;
-          g.append(svgEl('line', { x1: x, x2: x, y1: top, y2: bottom, class: m === 1 ? 'g-major' : 'g-minor' }));
-        }
-      }
-      const zero = Math.round(top + this.plotH * 0.62) + 0.5;
-      g.append(svgEl('line', { x1: 0, x2: this.w, y1: zero, y2: zero, class: 'g-zero' }));
-    }
-
-    drawBands() {
-      this.bandsEl.replaceChildren();
-      this.bandEls = new Map();
-      const bands = this.mode.bands;
-      if (!bands) return;
-      bands.forEach((hz, i) => {
-        const prev = bands[i - 1] ?? hz / (bands[i + 1] / hz);
-        const next = bands[i + 1] ?? hz * (hz / prev);
-        const width = ((this.xOf(next) - this.xOf(prev)) / 2) * 0.84;
-        const el = document.createElement('span');
-        el.className = 'band';
-        el.style.left = `${this.xOf(hz)}px`;
-        el.style.setProperty('--w', `${Math.max(10, width)}px`);
-        this.bandsEl.append(el);
-        this.bandEls.set(hz, el);
-      });
-      this.paintBands();
-    }
-
-    paintBands() {
-      if (!this.bandEls) return;
-      for (const [hz, el] of this.bandEls) {
-        el.classList.toggle('is-picked', hz === this.guessHz && this.state !== 'explore');
-        el.classList.toggle('is-hover', hz === this.hoverHz && hz !== this.guessHz && this.state === 'guess');
-        const [lo, hi] = this.area();
-        el.classList.toggle('is-out', hz < lo || hz > hi);
-      }
+      el.style.transform = `translateX(${Math.round(this.xOf(hz))}px)`;
     }
 
     drawRegions() {
       this.regionsEl.replaceChildren();
       this.regionEls = new Map();
-      for (const r of G.REGIONS.slice(1)) {
-        const sep = document.createElement('span');
-        sep.className = 'region-sep';
-        sep.style.left = `${this.xOf(r.lo)}px`;
-        this.regionsEl.append(sep);
-      }
-      const placed = [];
       for (const r of G.REGIONS) {
         const el = document.createElement('span');
         el.className = 'region-label';
-        el.textContent = r.name;
+        el.textContent = r.short.toUpperCase();
+        el.style.left = `${Math.round(this.xOf(r.lo) + 6)}px`;
         this.regionsEl.append(el);
-        placed.push({ el, center: this.xOf(Math.sqrt(r.lo * r.hi)), width: el.offsetWidth });
         this.regionEls.set(r.id, el);
-      }
-      // Nudge labels apart where narrow regions crowd them, then back inside the field.
-      const gap = 6;
-      let right = -Infinity;
-      for (const p of placed) {
-        p.x = Math.max(p.center, right + gap + p.width / 2);
-        right = p.x + p.width / 2;
-      }
-      let limit = this.w - 8;
-      for (let i = placed.length - 1; i >= 0; i--) {
-        const p = placed[i];
-        p.x = Math.min(p.x, limit - p.width / 2);
-        limit = p.x - p.width / 2 - gap;
-      }
-      for (const p of placed) {
-        p.el.style.left = `${Math.max(p.width / 2 + 8, p.x)}px`;
       }
     }
 
@@ -205,18 +121,15 @@ const Field = (() => {
         const el = document.createElement('span');
         el.className = 'axis-label';
         el.textContent = G.formatAxis(hz);
-        const x = this.xOf(hz);
-        el.style.left = `${Math.min(this.w - 18, Math.max(16, x))}px`;
+        el.style.left = `${Math.round(Math.min(this.w - 14, Math.max(12, this.xOf(hz))))}px`;
         this.axisEl.append(el);
       }
     }
 
-    // Modes and state --------------------------------------------------------------------
+    // State ------------------------------------------------------------------------------
     setMode(mode) {
       this.mode = mode;
-      this.drawBands();
       this.drawAxis();
-      this.applyWindow();
     }
 
     reset() {
@@ -225,21 +138,18 @@ const Field = (() => {
       this.hoverHz = undefined;
       this.window = null;
       this.round = undefined;
-      this.peak = null;
-      this.root.classList.remove('is-locked', 'is-explore', 'is-revealed');
-      this.pin.classList.remove('is-on', 'is-glide');
+      this.result = undefined;
+      this.exploreHz = undefined;
+      this.curveProgress = 0;
+      this.dragging = false;
+      this.root.classList.remove('is-locked', 'is-explore', 'is-revealed', 'is-dragging', 'is-cut-round');
+      this.pin.classList.remove('is-on');
       this.truth.classList.remove('is-on', 'is-cut');
       this.cursor.classList.remove('is-on');
       this.verdict.classList.remove('is-on');
-      this.curve.classList.remove('is-shown');
-      this.curve.replaceChildren();
-      this.applyWindow(false);
-      this.paintBands();
       this.highlightRegion(undefined);
       this.root.setAttribute('aria-valuetext', 'No guess yet');
       this.root.removeAttribute('aria-valuenow');
-      this.dragging = false;
-      this.root.classList.remove('is-dragging');
     }
 
     setState(state) {
@@ -247,22 +157,19 @@ const Field = (() => {
       this.root.classList.toggle('is-locked', state === 'locked');
       this.root.classList.toggle('is-explore', state === 'explore');
       if (state !== 'guess') this.cursor.classList.remove('is-on');
-      this.paintBands();
     }
 
-    setGuess(hz, { glide = false, silent = false } = {}) {
+    setGuess(hz, { silent = false } = {}) {
       const snapped = this.resolve(hz);
       const changed = snapped !== this.guessHz;
       this.guessHz = snapped;
-      this.pin.classList.toggle('is-glide', glide);
       this.pin.classList.add('is-on');
-      this.pin.classList.toggle('is-flip', this.xOf(snapped) > this.w - 170);
+      this.pin.classList.toggle('is-flip', this.xOf(snapped) > this.w - 150);
       this.place(this.pin, snapped);
       $('pin-hz').textContent = G.formatHz(snapped);
-      $('pin-region').textContent = G.regionOf(snapped).name;
+      $('pin-region').textContent = G.regionOf(snapped).name.toUpperCase();
       this.root.setAttribute('aria-valuenow', String(Math.round(snapped)));
       this.root.setAttribute('aria-valuetext', `${G.formatHz(snapped)}, ${G.regionOf(snapped).name}`);
-      this.paintBands();
       if (changed && !silent) this.cb.onGuess?.(snapped);
     }
 
@@ -271,7 +178,6 @@ const Field = (() => {
         this.hoverHz = undefined;
         this.cursor.classList.remove('is-on');
         this.highlightRegion(this.guessHz ? G.regionOf(this.guessHz).id : undefined);
-        this.paintBands();
         return;
       }
       const snapped = this.resolve(hz);
@@ -281,7 +187,6 @@ const Field = (() => {
       this.highlightRegion(G.regionOf(snapped).id);
       if (snapped !== this.hoverHz) {
         this.hoverHz = snapped;
-        this.paintBands();
         this.cb.onHover?.(snapped);
       }
     }
@@ -291,122 +196,63 @@ const Field = (() => {
       for (const [rid, el] of this.regionEls) el.classList.toggle('is-hot', rid === id);
     }
 
-    /** The hint window as [lo, hi] Hz, or null for the whole field. */
     setWindow(win) {
       this.window = win;
-      this.applyWindow(true);
+      this.shutterAt = performance.now();
       if (this.guessHz != null) {
         const inside = this.resolve(this.guessHz);
-        if (inside !== this.guessHz) this.setGuess(inside, { glide: true });
+        if (inside !== this.guessHz) this.setGuess(inside);
       }
-      this.paintBands();
-    }
-
-    applyWindow() {
-      const hinted = !!this.window;
-      for (const mask of [this.maskL, this.maskR]) {
-        mask.classList.toggle('is-on', hinted);
-        mask.classList.toggle('is-soft', !hinted);
-      }
-      const [a, b] = this.area();
-      const lo = this.xOf(a);
-      const hi = this.xOf(b);
-      this.maskL.style.transform = `scaleX(${(lo / this.w).toFixed(4)})`;
-      this.maskR.style.transform = `scaleX(${((this.w - hi) / this.w).toFixed(4)})`;
     }
 
     // Reveal -----------------------------------------------------------------------------
-    /** Show the answer: the truth line, the EQ curve drawing itself, the miss, the verdict. */
     reveal(round, result) {
       this.round = round;
       this.result = result;
       this.setState('locked');
       this.root.classList.add('is-revealed');
-      if (result.guess !== this.guessHz) this.setGuess(result.guess, { glide: true, silent: true });
-      this.truth.classList.toggle('is-cut', round.gainDb < 0);
-      $('truth-kicker').textContent = round.gainDb < 0 ? `Cut \u2212${Math.abs(round.gainDb)} dB` : `Boost +${round.gainDb} dB`;
       this.root.classList.toggle('is-cut-round', round.gainDb < 0);
+      if (result.guess !== this.guessHz) this.setGuess(result.guess, { silent: true });
+      this.truth.classList.toggle('is-cut', round.gainDb < 0);
+      $('truth-kicker').textContent = round.gainDb < 0 ? `CUT −${Math.abs(round.gainDb)} dB` : `BOOST +${round.gainDb} dB`;
       $('truth-hz').textContent = G.formatHz(round.freq);
       this.place(this.truth, round.freq);
       this.truth.classList.add('is-on');
-      this.peak = { u: G.toUnit(round.freq), amount: 0, target: round.gainDb < 0 ? 0 : 1 };
-      this.drawReveal(true);
-      const off = result.error;
+      this.curveProgress = 0;
+      this.curveStart = performance.now();
+      $('pin-region').textContent = 'YOUR CALL';
       this.verdict.dataset.grade = result.grade.id;
-      // The verdict sits in the half of the field away from the answer, clear of the curve.
-      this.verdict.style.setProperty('--vx', G.toUnit(round.freq) < 0.5 ? '72%' : '28%');
-      $('verdict-word').textContent = result.grade.label;
-      $('verdict-sub').textContent = off < 0.01 ? 'Dead on' : `${off.toFixed(2)} octaves ${result.guess > round.freq ? 'high' : 'low'}`;
+      // The stamp lands in the half of the scope away from the answer.
+      this.verdict.style.setProperty('--vx', G.toUnit(round.freq) < 0.5 ? '70%' : '30%');
+      $('verdict-word').textContent = result.grade.label.toUpperCase();
+      $('verdict-sub').textContent = result.error < 0.01 ? 'DEAD ON' : `${result.error.toFixed(2)} OCT ${result.guess > round.freq ? 'HIGH' : 'LOW'}`;
       this.verdict.classList.remove('is-on');
       void this.verdict.offsetWidth;
       this.verdict.classList.add('is-on');
-      $('pin-region').textContent = 'Your guess';
     }
 
-    /** Screen point of the answer's peak, for sparks. */
+    /** Stage-space point of the answer's peak, for sparks. */
     truthPoint() {
+      const scale = Number(document.documentElement.style.getPropertyValue('--stage-scale')) || 1;
       const r = this.root.getBoundingClientRect();
-      const y = this.plotTop + this.plotH * (this.round?.gainDb < 0 ? 0.62 + 0.25 : 0.62 - 0.4);
-      return { x: r.left + this.xOf(this.round?.freq ?? 1000), y: r.top + y };
+      const stage = document.getElementById('stage').getBoundingClientRect();
+      const x = (r.left - stage.left) / scale + this.xOf(this.round?.freq ?? 1000);
+      const y = (r.top - stage.top) / scale + this.plotTop + this.plotH * (this.round?.gainDb < 0 ? 0.78 : 0.22);
+      return { x, y };
     }
 
-    curvePath(f0, gainDb, q) {
-      const zero = this.plotH * 0.62;
-      const scale = (this.plotH * 0.5) / 12;
-      const pts = [];
-      const n = Math.max(120, Math.round(this.w / 4));
-      for (let i = 0; i <= n; i++) {
-        const x = (i / n) * this.w;
-        const db = G.bellDb(this.hzAt(x), f0, gainDb, q);
-        pts.push([x, zero - db * scale]);
-      }
-      const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
-      const area = `${line}L${this.w} ${zero}L0 ${zero}Z`;
-      return { line, area };
-    }
-
-    drawReveal(animate) {
-      const { round, result } = this;
-      const svg = this.curve;
-      svg.replaceChildren();
-      svg.setAttribute('viewBox', `0 0 ${this.w} ${this.plotH}`);
-      const xa = this.xOf(Math.min(result.guess, round.freq));
-      const xb = this.xOf(Math.max(result.guess, round.freq));
-      if (xb - xa > 2) {
-        svg.append(svgEl('rect', { x: xa, y: 0, width: xb - xa, height: this.plotH, class: 'miss-span' }));
-      }
-      const { line, area } = this.curvePath(round.freq, round.gainDb, round.q);
-      svg.append(svgEl('path', { d: area, class: 'curve-area', fill: round.gainDb < 0 ? 'url(#cut-fill)' : 'url(#gold-fill)' }));
-      const path = svgEl('path', { d: line, class: `curve-line${round.gainDb < 0 ? ' is-cut' : ''}` });
-      svg.append(path);
-      this.ghost = svgEl('path', { class: 'curve-ghost', d: '' });
-      svg.append(this.ghost);
-      requestAnimationFrame(() => svg.classList.add('is-shown'));
-      if (animate && !Fx.reducedMotion()) {
-        const len = path.getTotalLength();
-        path.style.strokeDasharray = `${len}`;
-        path.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 1200, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'both' });
-      }
-    }
-
-    /** After the reveal: drag to move the boost and hear it anywhere. */
-    startExplore() {
-      this.setState('explore');
-    }
+    startExplore() { this.setState('explore'); }
 
     showExplore(hz) {
-      if (!this.round || !this.ghost) return;
-      const { line } = this.curvePath(hz, this.round.gainDb, this.round.q);
-      this.ghost.setAttribute('d', line);
+      this.exploreHz = hz;
       this.cursor.classList.add('is-on');
       this.place(this.cursor, hz);
-      this.cursorTag.innerHTML = '<span class="cursor-kicker">Hearing</span><b></b>';
-      this.cursorTag.querySelector('b').textContent = G.formatHz(hz);
+      this.cursorTag.textContent = `HEARING ${G.formatHz(hz)}`;
       this.highlightRegion(G.regionOf(hz).id);
     }
 
     endExplore() {
-      if (this.ghost) this.ghost.setAttribute('d', '');
+      this.exploreHz = undefined;
       this.cursor.classList.remove('is-on');
       this.highlightRegion(undefined);
     }
@@ -414,11 +260,10 @@ const Field = (() => {
     // Input ------------------------------------------------------------------------------
     pointerHz(e) {
       const r = this.root.getBoundingClientRect();
-      return this.hzAt(Math.min(r.width, Math.max(0, e.clientX - r.left)));
+      return this.hzAt(Math.min(this.w, Math.max(0, ((e.clientX - r.left) / r.width) * this.w)));
     }
 
     bindPointer() {
-      this.dragging = false;
       const el = this.root;
       el.addEventListener('pointermove', (e) => {
         const hz = this.pointerHz(e);
@@ -435,8 +280,7 @@ const Field = (() => {
         if (this.state === 'guess' && !this.dragging) this.setHover(null);
       });
       el.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        if (this.state === 'locked') return;
+        if (e.button !== 0 || this.state === 'locked') return;
         this.dragging = true;
         el.classList.add('is-dragging');
         el.setPointerCapture(e.pointerId);
@@ -444,7 +288,7 @@ const Field = (() => {
         if (this.state === 'guess') {
           this.setHover(null);
           this.setGuess(hz);
-        } else if (this.state === 'explore') {
+        } else {
           const clamped = Math.min(16000, Math.max(30, hz));
           this.showExplore(clamped);
           this.cb.onExplore?.(clamped);
@@ -474,84 +318,168 @@ const Field = (() => {
       });
     }
 
-    /** Arrow keys: one band at a time in banded modes, else a 24th of an octave (a third with Shift). */
     nudge(key, big) {
       const dir = key === 'ArrowLeft' || key === 'ArrowDown' || key === 'PageDown' ? -1 : 1;
-      const start = this.guessHz ?? (this.window ? Math.sqrt(this.window[0] * this.window[1]) : 1000);
-      if (key === 'Home' || key === 'End') {
-        const lo = this.window?.[0] ?? G.MIN_HZ;
-        const hi = this.window?.[1] ?? G.MAX_HZ;
-        this.setGuess(key === 'Home' ? lo : hi);
-        return;
-      }
-      if (this.guessHz == null) {
-        this.setGuess(start);
-        return;
-      }
+      const [lo, hi] = this.area();
+      if (key === 'Home' || key === 'End') return this.setGuess(key === 'Home' ? lo : hi);
+      if (this.guessHz == null) return this.setGuess(Math.sqrt(lo * hi));
       if (this.mode.bands) {
-        const pool = this.window ? this.mode.bands.filter((b) => b >= this.window[0] && b <= this.window[1]) : this.mode.bands;
+        const pool = this.mode.bands.filter((b) => b >= lo && b <= hi);
         const i = pool.indexOf(this.guessHz);
         const step = big || key.startsWith('Page') ? 3 : 1;
-        const next = pool[Math.min(pool.length - 1, Math.max(0, (i < 0 ? 0 : i) + dir * step))];
-        this.setGuess(next);
+        this.setGuess(pool[Math.min(pool.length - 1, Math.max(0, (i < 0 ? 0 : i) + dir * step))]);
       } else {
         const step = big || key.startsWith('Page') ? 1 / 3 : 1 / 24;
-        this.setGuess(Math.min(G.MAX_HZ, Math.max(G.MIN_HZ, this.guessHz * 2 ** (dir * step))));
+        this.setGuess(this.guessHz * 2 ** (dir * step));
       }
     }
 
-    // Energy -----------------------------------------------------------------------------
+    // Drawing ----------------------------------------------------------------------------
     setLevel(v) { this.levelTarget = Math.max(0, Math.min(1, v)); }
 
     frame(now) {
       requestAnimationFrame((n) => this.frame(n));
       if (document.hidden || now - this.lastFrame < 33) return;
-      if (!this.root.offsetParent && this.root.getClientRects().length === 0) return;
+      if (this.root.getClientRects().length === 0) return;
       const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
       this.lastFrame = now;
-      const still = Fx.reducedMotion();
-      this.t += still ? 0 : dt;
-      this.level += (this.levelTarget - this.level) * 0.22;
-      if (this.peak) this.peak.amount += (this.peak.target - this.peak.amount) * 0.08;
-
-      const { ectx: ctx, energy } = this;
-      const W = energy.width;
-      const H = energy.height;
+      this.t += dt;
+      this.level += (this.levelTarget - this.level) * 0.3;
+      const { ctx, canvas } = this;
+      const W = canvas.width;
+      const H = canvas.height;
       const s = W / this.w;
-      const top = this.plotTop * s;
-      const base = H - this.plotBottom * s;
-      const span = base - top;
-      ctx.clearRect(0, 0, W, H);
-      const layers = [
-        { n: this.noises[0], freq: 3.2, speed: 0.07, amp: 1.05, alpha: 0.2 },
-        { n: this.noises[1], freq: 6.5, speed: -0.11, amp: 0.78, alpha: 0.15 },
-        { n: this.noises[2], freq: 12, speed: 0.17, amp: 0.5, alpha: 0.11 },
-      ];
-      const lv = 0.22 + this.level * 0.78;
-      const smooth = (e) => e * e * (3 - 2 * e);
-      for (const layer of layers) {
-        ctx.beginPath();
-        ctx.moveTo(0, base);
-        for (let x = 0; x <= W; x += 3) {
-          const u = x / W;
-          // Music carries more energy low than high: tilt the terrain like a pink spectrum.
-          const tilt = 0.85 - u * 0.45;
-          const wobble = layer.n(u * layer.freq + this.t * layer.speed);
-          const ripple = 0.5 + 0.5 * Math.sin(u * 40 + this.t * 1.7 + layer.freq);
-          let v = tilt * (0.25 + wobble * 0.65 + ripple * 0.1) * layer.amp * lv;
-          if (this.peak) v += this.peak.amount * 0.6 * Math.exp(-(((u - this.peak.u) / 0.03) ** 2));
-          const edge = smooth(Math.min(1, u * 5, (1 - u) * 5));
-          ctx.lineTo(x, base - v * span * edge);
+      const top = Math.round(this.plotTop * s);
+      const bottom = Math.round(H - this.plotBottom * s);
+      const plotH = bottom - top;
+      ctx.fillStyle = INK.bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Grid: a line per decade step, brighter on the decades.
+      for (let decade = 10; decade <= 10000; decade *= 10) {
+        for (let m = 1; m <= 9; m++) {
+          const hz = decade * m;
+          if (hz < 20 || hz > 20000) continue;
+          const x = Math.round(G.toUnit(hz) * W);
+          ctx.fillStyle = m === 1 ? INK.gridMajor : INK.grid;
+          ctx.fillRect(x, top, 1, plotH);
         }
-        ctx.lineTo(W, base);
-        ctx.closePath();
-        const g = ctx.createLinearGradient(0, top, 0, base);
-        g.addColorStop(0, `rgba(255, 224, 160, ${layer.alpha * 1.5})`);
-        g.addColorStop(0.55, `rgba(240, 182, 96, ${layer.alpha * 0.7})`);
-        g.addColorStop(1, 'rgba(240, 182, 96, 0.02)');
-        ctx.fillStyle = g;
-        ctx.fill();
       }
+      for (let i = 1; i < 6; i++) {
+        ctx.fillStyle = INK.grid;
+        ctx.fillRect(0, top + Math.round((plotH * i) / 6), W, 1);
+      }
+
+      // Band columns in banded modes: the places you can point at.
+      const [lo, hi] = this.area();
+      if (this.mode.bands) {
+        const bands = this.mode.bands;
+        bands.forEach((hz, i) => {
+          const prev = bands[i - 1] ?? hz / (bands[i + 1] / hz);
+          const next = bands[i + 1] ?? hz * (hz / prev);
+          const x0 = Math.round(((G.toUnit(hz) + G.toUnit(prev)) / 2) * W) + 1;
+          const x1 = Math.round(((G.toUnit(hz) + G.toUnit(next)) / 2) * W) - 1;
+          const picked = hz === this.guessHz;
+          const hover = hz === this.hoverHz && !picked && this.state === 'guess';
+          ctx.fillStyle = picked ? INK.bandPicked : hover ? INK.bandHover : INK.band;
+          if (picked || hover) ctx.fillRect(x0, top, x1 - x0, plotH);
+          else ctx.fillRect(x0, bottom - 3, x1 - x0, 3);
+        });
+      }
+
+      // Spectrum bars: tilted like music, pumping with the master meter, settling to a floor.
+      const n = this.bars.length;
+      const bw = W / n;
+      const peakU = this.round ? G.toUnit(this.round.freq) : undefined;
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) / n;
+        const b = this.bars[i];
+        const tilt = 0.9 - u * 0.55;
+        const noise = 0.5 + 0.5 * Math.sin(this.t * (3 + (i % 7)) + i * 1.3) * Math.sin(this.t * 0.7 + i);
+        let target = tilt * (0.12 + this.level * 0.7 * (0.4 + 0.6 * noise));
+        if (peakU != null && this.result) target += 0.35 * Math.exp(-(((u - peakU) / 0.03) ** 2)) * (this.round.gainDb > 0 ? 1 : -0.4);
+        target = Math.max(0.02, Math.min(0.92, target));
+        b.v += (target - b.h) * 0.5;
+        b.v *= 0.6;
+        b.h += b.v;
+        const hpx = Math.round(Math.max(1, b.h * plotH) / 3) * 3; // steps of three pixels: a bar display
+        const x = Math.round(i * bw) + 1;
+        const w = Math.max(1, Math.round(bw) - 2);
+        const hot = this.hoverHz != null && Math.abs(G.toUnit(this.hoverHz) - u) < 1 / n;
+        ctx.fillStyle = hot ? INK.barHot : INK.bar;
+        for (let y = bottom - 3; y > bottom - hpx; y -= 3) ctx.fillRect(x, y, w, 2);
+        // A dim ghost of the bar's own recent peak.
+        ctx.fillStyle = INK.barDim;
+        ctx.fillRect(x, bottom - hpx - 2, w, 1);
+      }
+
+      // Zero line for the curve, only once revealed.
+      const zero = top + Math.round(plotH * 0.5);
+      if (this.round) {
+        ctx.fillStyle = INK.zero;
+        for (let x = 0; x < W; x += 4) ctx.fillRect(x, zero, 2, 1);
+      }
+
+      // Hint shutters close in from the edges; the soft play-area mask is always there.
+      const shut = (fromX, toX, alpha) => {
+        ctx.fillStyle = `rgba(3, 8, 5, ${alpha})`;
+        ctx.fillRect(fromX, 0, toX - fromX, bottom);
+      };
+      if (!this.round) {
+        const xl = Math.round(G.toUnit(lo) * W);
+        const xr = Math.round(G.toUnit(hi) * W);
+        const alpha = this.window ? 0.84 : 0.55;
+        shut(0, xl, alpha);
+        shut(xr, W, alpha);
+        // Shutter edges: a bright phosphor line.
+        ctx.fillStyle = this.window ? INK.barHot : INK.gridMajor;
+        ctx.fillRect(xl, top, 1, plotH);
+        ctx.fillRect(xr - 1, top, 1, plotH);
+      }
+
+      // The reveal curve, drawn left to right over ~1.1 s, with the miss span behind it.
+      if (this.round && this.result) {
+        const since = (now - this.curveStart) / 1100;
+        this.curveProgress = Math.min(1, Math.max(this.curveProgress, since));
+        const xa = Math.round(G.toUnit(Math.min(this.result.guess, this.round.freq)) * W);
+        const xb = Math.round(G.toUnit(Math.max(this.result.guess, this.round.freq)) * W);
+        if (xb - xa > 1) {
+          ctx.fillStyle = 'rgba(228, 189, 90, 0.08)';
+          ctx.fillRect(xa, top, xb - xa, plotH);
+        }
+        const scale = (plotH * 0.42) / 12;
+        const color = this.round.gainDb < 0 ? INK.cut : INK.truth;
+        const upto = Math.round(W * this.curveProgress);
+        let prevY;
+        for (let x = 0; x <= upto; x++) {
+          const db = G.bellDb(G.fromUnit(x / W), this.round.freq, this.round.gainDb, this.round.q);
+          const y = Math.round(zero - db * scale);
+          ctx.fillStyle = color;
+          if (prevY != null && Math.abs(y - prevY) > 1) {
+            const y0 = Math.min(y, prevY);
+            ctx.fillRect(x, y0, 1, Math.abs(y - prevY) + 1);
+          } else ctx.fillRect(x, y, 1, 2);
+          // Fill under the boost / over the cut, dithered.
+          if ((x + y) % 2 === 0) {
+            ctx.fillStyle = this.round.gainDb < 0 ? 'rgba(159,195,230,0.25)' : 'rgba(228,189,90,0.28)';
+            const yFrom = Math.min(y, zero);
+            ctx.fillRect(x, yFrom, 1, Math.abs(zero - y));
+          }
+          prevY = y;
+        }
+        // Explore ghost: where the boost is being heard right now.
+        if (this.exploreHz != null) {
+          ctx.fillStyle = INK.ghost;
+          for (let x = 0; x < W; x += 2) {
+            const db = G.bellDb(G.fromUnit(x / W), this.exploreHz, this.round.gainDb, this.round.q);
+            ctx.fillRect(x, Math.round(zero - db * scale), 1, 1);
+          }
+        }
+      }
+
+      // Scanline pass over the scope only: every other row darker.
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      for (let y = 0; y < H; y += 2) ctx.fillRect(0, y, W, 1);
     }
   }
 

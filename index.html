@@ -4,321 +4,305 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Golden Ears: a real mix runs through LUNA's Qi EQ with one band boosted. Find it by ear.">
+  <meta name="description" content="Golden Ears: a 1997 spy game about EQ. A real mix runs through LUNA's Qi EQ with one band pushed. Find it by ear.">
   <title>Golden Ears</title>
-  <link rel="preload" href="fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/michroma.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/jersey-20.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/special-elite.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-screen="boot">
-  <svg width="0" height="0" class="sprite" aria-hidden="true">
-    <defs>
-      <linearGradient id="gold-stroke" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#ffe7ad"/>
-        <stop offset=".5" stop-color="#f0c66b"/>
-        <stop offset="1" stop-color="#b9852f"/>
-      </linearGradient>
-      <linearGradient id="gold-fill" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#f6d48a" stop-opacity=".55"/>
-        <stop offset="1" stop-color="#f0c66b" stop-opacity="0"/>
-      </linearGradient>
-      <linearGradient id="cut-fill" x1="0" y1="1" x2="0" y2="0">
-        <stop offset="0" stop-color="#a9c0d3" stop-opacity=".45"/>
-        <stop offset="1" stop-color="#a9c0d3" stop-opacity="0"/>
-      </linearGradient>
-    </defs>
-    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.6v12.8a.6.6 0 0 0 .92.5l10.1-6.4a.6.6 0 0 0 0-1L8.92 5.1A.6.6 0 0 0 8 5.6Z" fill="currentColor"/></symbol>
-    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
-    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.33c-.62.25-1 .82-1 1.48V14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="16.9" r=".95" fill="currentColor"/></symbol>
-    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4.5 9.5h3l4-3.5v12l-4-3.5h-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
-    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4.5 9.5h3l4-3.5v12l-4-3.5h-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m15.5 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
-    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-again" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 5v3.6h-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-scope" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
-    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1h-4v-5.5h-5V20h-4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
-    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21c3.87 0 6.5-2.6 6.5-6.2 0-3.9-3.2-6.3-4.4-10.3-2.6 1.6-3.7 4-3.7 6.2-1-.6-1.6-1.7-1.8-2.9C6.9 9.4 5.5 11.7 5.5 14.8 5.5 18.4 8.13 21 12 21Z" fill="currentColor"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M5 10v4M9 6.5v11M13 9v6M17 7.5v9M21 11v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
-    <symbol id="i-ear" viewBox="0 0 24 24"><path d="M7 9.5a5 5 0 1 1 10 0c0 2.4-1.5 3.6-2.6 4.6-1 .9-1.4 1.6-1.4 2.9a3 3 0 0 1-5.6 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M9.6 9.8a2.4 2.4 0 1 1 4.1 1.7c-.5.5-1.2.8-1.2 1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
-  </svg>
+  <div id="letterbox">
+  <div id="stage">
 
-  <div class="backdrop" aria-hidden="true">
-    <canvas id="ambient"></canvas>
-    <div class="vignette"></div>
-    <div class="grain"></div>
-  </div>
-
-  <!-- Boot ------------------------------------------------------------------------------- -->
-  <section class="screen is-active" id="screen-boot" aria-labelledby="boot-title">
-    <div class="boot">
-      <div class="emblem" aria-hidden="true">
-        <svg viewBox="0 0 200 200">
-          <circle class="ring r1" cx="100" cy="100" r="34"/>
-          <circle class="ring r2" cx="100" cy="100" r="54"/>
-          <circle class="ring r3" cx="100" cy="100" r="74"/>
-          <circle class="ring r4" cx="100" cy="100" r="94"/>
-          <path class="bell" d="M30 118 C 70 118, 80 118, 88 104 S 96 70, 100 70 S 108 92, 112 104 S 130 118, 170 118"/>
-          <circle class="dot" cx="100" cy="70" r="3.2"/>
-        </svg>
-      </div>
-      <h1 id="boot-title" class="wordmark">Golden <em>Ears</em></h1>
-      <p class="kicker">Ear training on the LUNA engine</p>
-      <div class="boot-progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div class="boot-progress-fill"></div>
-      </div>
-      <p class="boot-status" id="boot-status" aria-live="polite">Starting the LUNA engine</p>
-      <button class="btn btn-primary btn-lg boot-enter" id="boot-enter" hidden>
-        Enter <svg class="icon"><use href="#i-arrow"/></svg>
-      </button>
-      <div class="boot-error" id="boot-error" hidden>
-        <p class="boot-error-title">The engine didn’t start</p>
-        <p class="boot-error-text" id="boot-error-text"></p>
-        <button class="btn btn-secondary" id="boot-retry"><svg class="icon"><use href="#i-again"/></svg>Try again</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- Home ------------------------------------------------------------------------------- -->
-  <section class="screen" id="screen-home" aria-labelledby="home-title" hidden>
-    <header class="topbar">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Golden <em>Ears</em></span></div>
-      <div class="topbar-stats">
-        <div class="stat-chip" id="chip-streak" title="Days in a row you’ve played the Daily Ear">
-          <svg class="icon"><use href="#i-flame"/></svg><span id="chip-streak-value">0</span><span class="stat-chip-label">day streak</span>
+    <!-- Boot: the gun barrel ----------------------------------------------------------- -->
+    <section class="screen is-active" id="screen-boot" aria-label="Opening">
+      <canvas id="barrel" class="pixels" width="320" height="200" aria-hidden="true"></canvas>
+      <div class="boot-presents" id="boot-presents" aria-hidden="true">CP PRESENTS</div>
+      <div class="boot-title" id="boot-title" hidden>
+        <div class="logo">
+          <span class="logo-word">GOLDEN</span>
+          <span class="logo-word logo-word-2">EARS</span>
+          <span class="logo-code" aria-label="double-oh decibels">00<small>dB</small></span>
         </div>
-        <div class="stat-chip" id="chip-rounds" title="Rounds played">
-          <svg class="icon"><use href="#i-wave"/></svg><span id="chip-rounds-value">0</span><span class="stat-chip-label">rounds</span>
+        <p class="logo-tag" id="logo-tag">LICENSED TO EQ</p>
+      </div>
+      <div class="boot-foot">
+        <div class="memcard" id="boot-load" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="memcard-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="memcard-text" id="boot-status">LOADING THE LUNA ENGINE</span>
+          <span class="memcard-bar" aria-hidden="true"><i id="boot-fill"></i></span>
+        </div>
+        <button class="press-start" id="press-start" hidden>PRESS START</button>
+        <div class="boot-error" id="boot-error" hidden>
+          <p class="boot-error-title">THE ENGINE DIDN’T START</p>
+          <p class="boot-error-text" id="boot-error-text"></p>
+          <button class="key key-wide" id="boot-retry">TRY AGAIN</button>
         </div>
       </div>
-      <div class="topbar-actions">
-        <button class="icon-btn" id="btn-sound" aria-pressed="true" aria-label="Sound effects on"><svg class="icon"><use href="#i-sound"/></svg></button>
-        <button class="icon-btn" id="btn-help" aria-label="How to play"><svg class="icon"><use href="#i-help"/></svg></button>
-      </div>
-    </header>
+    </section>
 
-    <div class="home">
-      <div class="home-hero">
-        <p class="eyebrow reveal-up" style="--i:0">A listening game</p>
-        <h2 id="home-title" class="display reveal-up" style="--i:1">Hear <em>the move.</em></h2>
-        <p class="lede reveal-up" style="--i:2">A real mix plays through LUNA’s Qi EQ with one band pushed. Compare it with the flat mix, point at the frequency, and see how close your ears got.</p>
+    <!-- HQ: the title menu ------------------------------------------------------------ -->
+    <section class="screen" id="screen-home" aria-labelledby="home-title" hidden>
+      <header class="hq-head">
+        <div class="logo logo-sm">
+          <span class="logo-word">GOLDEN</span><span class="logo-word logo-word-2">EARS</span><span class="logo-code">00<small>dB</small></span>
+        </div>
+        <div class="hq-clearance" id="hq-clearance">CLEARANCE: TRAINEE</div>
+      </header>
 
-        <article class="daily reveal-up" style="--i:3" id="daily-card">
-          <div class="daily-glow" aria-hidden="true"></div>
-          <div class="daily-head">
-            <span class="badge badge-gold">Daily Ear <span id="daily-number">#1</span></span>
-            <span class="daily-meta" id="daily-meta">5 rounds · same for everyone today</span>
+      <div class="hq">
+        <div class="hq-agent">
+          <div class="viewport viewport-lg">
+            <canvas id="agent-home" class="pixels" aria-hidden="true"></canvas>
+            <span class="viewport-tag">MI6 · ACOUSTICS DIVISION</span>
           </div>
-          <div class="daily-body">
-            <div class="daily-copy">
-              <h3 class="daily-title" id="daily-title">Today’s set</h3>
-              <p class="daily-sub" id="daily-sub">Third-octave bands, studio-sized boosts. One go per day.</p>
+          <div class="hq-ticker" id="hq-ticker" aria-live="polite"></div>
+        </div>
+
+        <nav class="menu" aria-label="Main menu">
+          <h2 class="menu-title" id="home-title">SELECT MISSION</h2>
+
+          <button class="menu-item menu-item-daily" id="btn-daily" data-aim="0.9">
+            <span class="mi-arrow" aria-hidden="true">▶</span>
+            <span class="mi-name">TODAY’S MISSION</span>
+            <span class="mi-meta" id="daily-meta">12 DEC 2026</span>
+            <span class="mi-tag" id="daily-tag">NEW</span>
+          </button>
+          <div class="menu-daily-done" id="daily-done" hidden>
+            <span class="mdd-score"><b id="daily-score">0</b> PTS</span>
+            <span class="mdd-bars" id="daily-bars" aria-hidden="true"></span>
+            <button class="link" id="btn-daily-share">COPY REPORT</button>
+            <span class="mdd-next" id="daily-next"></span>
+          </div>
+
+          <div class="menu-rule"><span>DIFFICULTY</span></div>
+          <div id="modes" role="list"></div>
+
+          <div class="menu-rule"><span>HQ</span></div>
+          <button class="menu-item" id="btn-dossier" data-aim="0.75"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">DOSSIER</span><span class="mi-meta" id="dossier-meta">YOUR EARS ON FILE</span></button>
+          <button class="menu-item" id="btn-qbranch" data-aim="0.7"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">Q BRANCH</span><span class="mi-meta" id="qbranch-meta">GADGETS &amp; CHEATS</span></button>
+          <button class="menu-item" id="btn-help" data-aim="0.65"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">BRIEFING</span><span class="mi-meta">HOW TO PLAY</span></button>
+        </nav>
+      </div>
+
+      <footer class="hq-foot">
+        <span>© 1997–2026 CP · RUNS ON THE LUNA ENGINE</span>
+        <span class="memcard memcard-mini" id="memcard" aria-live="polite"><span class="memcard-icon" aria-hidden="true"><i></i><i></i><i></i></span><span id="memcard-text">DOSSIER SAVED</span></span>
+        <span id="hq-streak">NO ACTIVE STREAK</span>
+      </footer>
+    </section>
+
+    <!-- Mission ----------------------------------------------------------------------- -->
+    <section class="screen" id="screen-game" aria-label="Mission" hidden>
+      <header class="hud">
+        <div class="hud-cell hud-mission">
+          <span class="hud-k">MISSION</span>
+          <span class="hud-v"><span id="hud-round">01</span><span class="hud-of">/<span id="hud-rounds">08</span></span></span>
+          <ol class="pips" id="pips" aria-hidden="true"></ol>
+        </div>
+        <div class="hud-cell hud-track">
+          <span class="cassette" id="cassette" aria-hidden="true"><i></i><i></i></span>
+          <span class="hud-track-text"><span class="hud-k">INTERCEPT</span><span class="hud-v hud-v-sm" id="np-title">GLASSHOUSE</span></span>
+          <span class="hud-meta" id="np-meta">DEEP HOUSE · 122 BPM</span>
+          <span class="np-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+        <div class="hud-cell hud-score">
+          <span class="hud-stat"><span class="hud-k">STREAK</span><span class="hud-v hud-v-sm" id="streak-value">×1.0</span></span>
+          <span class="hud-stat hud-stat-pts"><span class="hud-k">POINTS</span><span class="hud-v" id="hud-score">0</span></span>
+        </div>
+        <button class="hud-quit" id="btn-quit" aria-label="Abort mission">ABORT</button>
+      </header>
+
+      <div class="mission">
+        <aside class="mission-side">
+          <div class="viewport">
+            <canvas id="agent-game" class="pixels" aria-hidden="true"></canvas>
+            <span class="viewport-tag" id="agent-tag">AGENT CAM</span>
+          </div>
+          <div class="radio" id="radio" aria-live="polite">
+            <span class="radio-from" id="radio-from">M</span>
+            <pre class="radio-text" id="radio-text"></pre>
+          </div>
+        </aside>
+
+        <div class="scope-wrap">
+          <div class="scope-head">
+            <span class="scope-title" id="prompt-main">LOCATE THE BOOST</span>
+            <span class="scope-sub" id="prompt-sub">FLAT FIRST. THEN FLICK TO EQ.</span>
+            <span class="scope-codename" id="hud-codename">THUNDERBASS</span>
+            <div class="field-timer" id="field-timer" aria-hidden="true"><span class="timer-k">BONUS</span><span class="timer-bar"><i id="timer-fill"></i></span><span class="timer-v" id="timer-label">+150</span></div>
+          </div>
+          <div class="field" id="field" tabindex="0" role="slider" aria-label="Your guess" aria-valuemin="20" aria-valuemax="20000" aria-valuetext="No guess yet">
+            <canvas class="field-canvas pixels" id="field-canvas" aria-hidden="true"></canvas>
+            <div class="field-regions" id="field-regions" aria-hidden="true"></div>
+            <div class="field-axis" id="field-axis" aria-hidden="true"></div>
+            <div class="field-cursor" id="field-cursor" aria-hidden="true"><span class="cursor-line"></span><span class="cursor-tag" id="cursor-tag">1 kHz</span></div>
+            <div class="field-pin" id="field-pin" aria-hidden="true">
+              <span class="pin-line"></span>
+              <span class="pin-tag"><b id="pin-hz">1 kHz</b><span id="pin-region">MIDS</span></span>
             </div>
-            <div class="daily-ghost" id="daily-ghost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-            <div class="daily-done" id="daily-done" hidden>
-              <div class="daily-score"><span id="daily-score">0</span><small>pts</small></div>
-              <div class="daily-bars" id="daily-bars" aria-hidden="true"></div>
+            <div class="field-truth" id="field-truth" aria-hidden="true">
+              <span class="truth-line"></span>
+              <span class="truth-tag"><span id="truth-kicker">BOOST +9 dB</span><b id="truth-hz">1 kHz</b></span>
+            </div>
+            <div class="field-verdict stamp" id="field-verdict" aria-live="assertive">
+              <span class="verdict-word" id="verdict-word">SHARP</span>
+              <span class="verdict-sub" id="verdict-sub">0.21 OCT HIGH</span>
             </div>
           </div>
-          <div class="daily-actions">
-            <button class="btn btn-primary" id="btn-daily">Play today’s five <svg class="icon"><use href="#i-arrow"/></svg></button>
-            <button class="btn btn-secondary" id="btn-daily-share" hidden><svg class="icon"><use href="#i-share"/></svg>Share result</button>
-            <span class="daily-next" id="daily-next"></span>
+        </div>
+      </div>
+
+      <footer class="deck">
+        <div class="deck-group">
+          <div class="switch" id="ab" role="radiogroup" aria-label="Compare">
+            <button class="switch-key" role="radio" aria-checked="true" data-ab="flat"><span>FLAT</span></button>
+            <button class="switch-key" role="radio" aria-checked="false" data-ab="eq"><span>EQ</span></button>
           </div>
-        </article>
+          <span class="deck-hint" id="deck-hint"><kbd>B</kbd> FLICK</span>
+        </div>
+        <div class="deck-group deck-center">
+          <button class="play" id="btn-play" aria-label="Pause"><svg viewBox="0 0 24 24" class="play-icon" id="play-icon" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+          <span class="level" aria-hidden="true"><span class="level-k">LEVEL</span><span class="level-bar"><i id="meter-fill"></i></span></span>
+        </div>
+        <div class="deck-group deck-right">
+          <button class="key key-q" id="btn-hint" aria-label="Ask Q Branch for a gadget">
+            <span>Q BRANCH</span><span class="hint-dots" id="hint-dots" aria-hidden="true"><i></i><i></i></span>
+          </button>
+          <button class="key key-fire" id="btn-lock" disabled><span id="lock-label">POINT AT THE SCOPE</span></button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- Mission status ---------------------------------------------------------------- -->
+    <section class="screen" id="screen-results" aria-labelledby="results-title" hidden>
+      <div class="status">
+        <div class="status-side">
+          <div class="viewport viewport-lg">
+            <canvas id="agent-results" class="pixels" aria-hidden="true"></canvas>
+            <span class="viewport-tag" id="results-tag">DEBRIEF</span>
+          </div>
+        </div>
+        <div class="status-main">
+          <h2 class="status-title" id="results-title">MISSION STATUS: <span id="results-status">COMPLETED</span></h2>
+          <p class="status-sub" id="results-eyebrow">SECRET AGENT · 8 ROUNDS</p>
+          <dl class="status-rows" id="results-stats"></dl>
+          <div class="status-rank" id="results-rank">
+            <span class="status-rank-k">RANK</span>
+            <span class="status-rank-v" id="results-rank-title">FIELD AGENT</span>
+            <span class="status-rank-pts"><b id="results-total">0</b> PTS</span>
+          </div>
+          <p class="status-cheat" id="results-cheat" hidden>CHEAT UNLOCKED: <b id="results-cheat-name">BIG HEAD</b></p>
+          <p class="status-best" id="results-best" hidden>NEW PERSONAL BEST</p>
+          <ol class="status-rounds" id="rounds"></ol>
+          <nav class="status-actions">
+            <button class="menu-item" id="btn-again"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">RETRY MISSION</span></button>
+            <button class="menu-item" id="btn-share"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">COPY REPORT</span></button>
+            <button class="menu-item" id="btn-card"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">SAVE CARD</span></button>
+            <button class="menu-item" id="btn-home"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">RETURN TO HQ</span></button>
+          </nav>
+        </div>
       </div>
+    </section>
 
-      <div class="home-side">
-        <div class="section-label reveal-up" style="--i:2"><span>Free play</span><span class="section-rule"></span></div>
-        <div class="modes" id="modes" role="list"></div>
-
-        <div class="section-label reveal-up" style="--i:6"><span>Your ears</span><span class="section-rule"></span></div>
-        <div class="profile reveal-up" style="--i:7" id="profile">
-          <div class="profile-bars" id="profile-bars"></div>
-          <p class="profile-note" id="profile-note">Play a few rounds to map where your hearing is sharpest.</p>
+    <!-- Folders: briefing, dossier, Q branch, abort, round briefing ------------------- -->
+    <div class="folder-layer" id="dialog-help" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+      <div class="folder">
+        <span class="folder-tab">BRIEFING</span>
+        <span class="stamp stamp-corner">TOP SECRET</span>
+        <button class="folder-close" data-close aria-label="Close">✕</button>
+        <h2 class="folder-title" id="help-title">For your ears only.</h2>
+        <pre class="folder-type" id="help-type"></pre>
+        <ol class="folder-steps">
+          <li><b>1. COMPARE.</b> Every round starts FLAT. Flick to EQ with <kbd>B</kbd>. One band has been pushed. In 00 Agent missions it may have been cut.</li>
+          <li><b>2. POINT.</b> Click the scope where you hear it. Low on the left, high on the right. Arrow keys nudge.</li>
+          <li><b>3. FIRE.</b> Lock it in. Closer scores more. Quick earns a bonus. Good rounds in a row stack a multiplier. Stuck? Q Branch will narrow the scope, for a quarter of the round.</li>
+        </ol>
+        <div class="folder-foot">
+          <span>Every sound runs live through LUNA’s engine and its Qi EQ. The suspect is real.</span>
+          <button class="key key-wide" data-close>UNDERSTOOD</button>
         </div>
       </div>
     </div>
-  </section>
 
-  <!-- Game ------------------------------------------------------------------------------- -->
-  <section class="screen" id="screen-game" aria-label="Round" hidden>
-    <header class="hud">
-      <div class="hud-left">
-        <button class="icon-btn" id="btn-quit" aria-label="Leave game"><svg class="icon"><use href="#i-close"/></svg></button>
-        <div class="hud-round">
-          <span class="hud-label">Round</span>
-          <span class="hud-round-value"><span id="hud-round">1</span><span class="hud-of">/ <span id="hud-rounds">8</span></span></span>
+    <div class="folder-layer" id="dialog-dossier" role="dialog" aria-modal="true" aria-labelledby="dossier-title" hidden>
+      <div class="folder">
+        <span class="folder-tab">DOSSIER</span>
+        <span class="stamp stamp-corner">EYES ONLY</span>
+        <button class="folder-close" data-close aria-label="Close">✕</button>
+        <div class="dossier-head">
+          <div class="photo"><canvas id="agent-photo" class="pixels" width="96" height="112" aria-hidden="true"></canvas><span class="photo-clip" aria-hidden="true"></span></div>
+          <div class="dossier-id">
+            <h2 class="folder-title" id="dossier-title">Agent 00dB</h2>
+            <p class="folder-line">CLEARANCE: <b id="dossier-clearance">TRAINEE</b></p>
+            <p class="folder-line">MISSIONS: <b id="dossier-games">0</b> · ROUNDS: <b id="dossier-rounds">0</b> · BEST STREAK: <b id="dossier-streak">0</b></p>
+            <p class="folder-line">DAILY STREAK: <b id="dossier-daily">0 DAYS</b></p>
+          </div>
         </div>
-        <ol class="pips" id="pips" aria-hidden="true"></ol>
+        <h3 class="folder-h">HEARING, BY REGION</h3>
+        <div class="ledger ledger-bars" id="profile-bars"></div>
+        <p class="folder-line" id="profile-note">Insufficient field data. Play a mission.</p>
+        <h3 class="folder-h">BEST SCORES</h3>
+        <div class="ledger" id="dossier-bests"></div>
       </div>
-      <div class="hud-center">
-        <div class="now-playing" id="now-playing">
-          <span class="np-art" id="np-art" aria-hidden="true"></span>
-          <span class="np-text"><span class="np-title" id="np-title">Song</span><span class="np-meta" id="np-meta">Genre · 120 BPM</span></span>
-          <span class="np-meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        </div>
-      </div>
-      <div class="hud-right">
-        <div class="hud-mode" id="hud-mode">Engineer</div>
-        <div class="streak" id="streak" aria-live="polite"><svg class="icon"><use href="#i-flame"/></svg><span id="streak-value">×1.0</span></div>
-        <div class="hud-score"><span class="hud-label">Score</span><span class="hud-score-value" id="hud-score">0</span></div>
-      </div>
-    </header>
-
-    <div class="stage">
-      <div class="stage-prompt" id="stage-prompt" aria-live="polite">
-        <span class="prompt-main" id="prompt-main">Where’s the boost?</span>
-        <span class="prompt-sub" id="prompt-sub">Flip between Flat and EQ, then click the frequency you hear.</span>
-        <div class="breakdown" id="breakdown" aria-live="polite"></div>
-      </div>
-
-      <div class="field" id="field" tabindex="0" role="slider" aria-label="Your guess" aria-valuemin="20" aria-valuemax="20000" aria-valuenow="1000" aria-valuetext="No guess yet">
-        <canvas class="field-energy" id="field-energy" aria-hidden="true"></canvas>
-        <svg class="field-grid" id="field-grid" aria-hidden="true"></svg>
-        <div class="field-bands" id="field-bands" aria-hidden="true"></div>
-        <div class="field-mask field-mask-left" id="mask-left" aria-hidden="true"></div>
-        <div class="field-mask field-mask-right" id="mask-right" aria-hidden="true"></div>
-        <svg class="field-curve" id="field-curve" aria-hidden="true"></svg>
-        <div class="field-cursor" id="field-cursor" aria-hidden="true"><span class="cursor-line"></span><span class="cursor-tag" id="cursor-tag">1 kHz</span></div>
-        <div class="field-pin" id="field-pin" aria-hidden="true">
-          <span class="pin-line"></span>
-          <span class="pin-head"></span>
-          <span class="pin-tag"><b id="pin-hz">1 kHz</b><span id="pin-region">Mids</span></span>
-        </div>
-        <div class="field-truth" id="field-truth" aria-hidden="true">
-          <span class="truth-line"></span>
-          <span class="truth-tag"><span class="truth-kicker" id="truth-kicker">Boost</span><b id="truth-hz">1 kHz</b></span>
-        </div>
-        <div class="field-verdict" id="field-verdict" aria-live="assertive">
-          <span class="verdict-word" id="verdict-word">Sharp</span>
-          <span class="verdict-sub" id="verdict-sub">0.21 octaves off</span>
-        </div>
-        <div class="field-timer" aria-hidden="true"><span class="field-timer-fill" id="timer-fill"></span><span class="field-timer-label" id="timer-label">Speed bonus</span></div>
-        <div class="field-regions" id="field-regions" aria-hidden="true"></div>
-        <div class="field-axis" id="field-axis" aria-hidden="true"></div>
-      </div>
-
     </div>
 
-    <footer class="deck">
-      <div class="deck-left">
-        <button class="play" id="btn-play" aria-label="Pause">
-          <svg class="play-ring" viewBox="0 0 64 64" aria-hidden="true"><circle class="play-ring-track" cx="32" cy="32" r="29"/><circle class="play-ring-fill" id="play-ring" cx="32" cy="32" r="29"/></svg>
-          <svg class="icon play-icon" id="play-icon"><use href="#i-pause"/></svg>
-        </button>
-        <div class="deck-meter" aria-hidden="true">
-          <span class="deck-label">Level</span>
-          <span class="meter"><span class="meter-fill" id="meter-fill"></span></span>
-        </div>
+    <div class="folder-layer" id="dialog-qbranch" role="dialog" aria-modal="true" aria-labelledby="q-title" hidden>
+      <div class="folder">
+        <span class="folder-tab">Q BRANCH</span>
+        <button class="folder-close" data-close aria-label="Close">✕</button>
+        <h2 class="folder-title" id="q-title">Pay attention, 00.</h2>
+        <p class="folder-line">Standard issue, and a few things we don’t talk about upstairs.</p>
+        <ul class="q-list">
+          <li class="q-item"><span class="q-name">SOUND EFFECTS</span><span class="q-desc">Menu blips, stamps, the lot. The music is never affected.</span><button class="toggle" id="btn-sound" aria-pressed="true">ON</button></li>
+          <li class="q-item" id="q-bighead"><span class="q-name">BIG HEAD MODE</span><span class="q-desc">Unlock: rank Field Agent or better.</span><button class="toggle" id="btn-cheat-bighead" aria-pressed="false" disabled>LOCKED</button></li>
+          <li class="q-item" id="q-goldenmic"><span class="q-name">GOLDEN MIC</span><span class="q-desc">Unlock: rank Double-O Ears.</span><button class="toggle" id="btn-cheat-goldenmic" aria-pressed="false" disabled>LOCKED</button></li>
+        </ul>
+        <div class="folder-foot"><span>Do try to bring the gadgets back in one piece.</span><button class="key key-wide" data-close>DISMISSED</button></div>
       </div>
+    </div>
 
-      <div class="deck-center">
-        <div class="ab" id="ab" role="radiogroup" aria-label="Compare">
-          <span class="ab-thumb" aria-hidden="true"></span>
-          <button class="ab-option" role="radio" aria-checked="false" data-ab="flat">Flat</button>
-          <button class="ab-option" role="radio" aria-checked="true" data-ab="eq">EQ</button>
-        </div>
-        <span class="deck-hint" id="deck-hint"><kbd>B</kbd> to compare</span>
-      </div>
-
-      <div class="deck-right">
-        <button class="btn btn-secondary" id="btn-hint" aria-label="Narrow it down">
-          <svg class="icon"><use href="#i-scope"/></svg><span class="hint-long">Narrow it down</span><span class="hint-short">Hint</span><span class="hint-dots" id="hint-dots" aria-hidden="true"><i></i><i></i></span>
-        </button>
-        <button class="btn btn-primary btn-lock" id="btn-lock" disabled>
-          <span id="lock-label">Click the field to guess</span><svg class="icon"><use href="#i-arrow"/></svg>
-        </button>
-      </div>
-    </footer>
-  </section>
-
-  <!-- Results ---------------------------------------------------------------------------- -->
-  <section class="screen" id="screen-results" aria-labelledby="results-title" hidden>
-    <div class="results">
-      <div class="results-hero">
-        <div class="medal" id="medal" aria-hidden="true">
-          <svg viewBox="0 0 220 220">
-            <circle class="medal-track" cx="110" cy="110" r="98"/>
-            <circle class="medal-fill" id="medal-fill" cx="110" cy="110" r="98"/>
-            <circle class="medal-inner" cx="110" cy="110" r="80"/>
-          </svg>
-          <span class="medal-letter" id="medal-letter">A</span>
-        </div>
-        <p class="eyebrow" id="results-eyebrow">Engineer · 8 rounds</p>
-        <h2 class="display results-title" id="results-title">Mastering Engineer</h2>
-        <div class="results-total"><span id="results-total">0</span><small>pts</small></div>
-        <p class="results-best" id="results-best" hidden><svg class="icon"><use href="#i-check"/></svg>New personal best</p>
-      </div>
-
-      <div class="results-detail">
-        <div class="results-stats" id="results-stats"></div>
-        <div class="section-label"><span>Round by round</span><span class="section-rule"></span><span class="legend"><i class="legend-dot is-truth"></i>Answer<i class="legend-dot is-guess"></i>You</span></div>
-        <ol class="rounds" id="rounds"></ol>
-        <div class="results-actions">
-          <button class="btn btn-primary" id="btn-again"><svg class="icon"><use href="#i-again"/></svg>Play again</button>
-          <button class="btn btn-secondary" id="btn-share"><svg class="icon"><use href="#i-share"/></svg>Copy result</button>
-          <button class="btn btn-secondary" id="btn-card"><svg class="icon"><use href="#i-download"/></svg>Save card</button>
-          <button class="btn btn-ghost" id="btn-home"><svg class="icon"><use href="#i-home"/></svg>Home</button>
+    <div class="folder-layer" id="dialog-quit" role="dialog" aria-modal="true" aria-labelledby="quit-title" hidden>
+      <div class="folder folder-sm">
+        <span class="folder-tab">ABORT</span>
+        <h2 class="folder-title" id="quit-title">Abort the mission?</h2>
+        <p class="folder-line" id="quit-text">The points from this mission will not be filed.</p>
+        <div class="folder-foot">
+          <button class="key key-wide" data-close>STAY</button>
+          <button class="key key-wide key-danger" id="btn-quit-confirm">ABORT</button>
         </div>
       </div>
     </div>
-  </section>
 
-  <!-- Dialogs ---------------------------------------------------------------------------- -->
-  <div class="dialog-layer" id="dialog-help" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
-    <div class="dialog">
-      <button class="icon-btn dialog-close" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
-      <p class="eyebrow">How to play</p>
-      <h2 class="dialog-title" id="help-title">Three steps to <em>golden.</em></h2>
-      <ol class="steps">
-        <li class="step">
-          <span class="step-art step-art-ab" aria-hidden="true"><span>Flat</span><span class="on">EQ</span></span>
-          <span class="step-text"><b>Compare</b>Flip between the flat mix and the EQ’d one with <kbd>B</kbd>. One band got louder (or, in Mastering mode, quieter). Listen for what changed.</span>
-        </li>
-        <li class="step">
-          <span class="step-art step-art-field" aria-hidden="true"><i></i></span>
-          <span class="step-text"><b>Point</b>Click the frequency you think was pushed. Low on the left, high on the right. Arrow keys nudge it.</span>
-        </li>
-        <li class="step">
-          <span class="step-art step-art-score" aria-hidden="true">+870</span>
-          <span class="step-text"><b>Lock in</b>Closer scores more, a quick answer earns a speed bonus, and good rounds in a row stack a multiplier. Stuck? Each hint halves the search area and costs a quarter of the round’s points.</span>
-        </li>
-      </ol>
-      <div class="dialog-actions dialog-actions-split">
-        <p class="dialog-foot">Every sound runs live through LUNA’s engine and its Qi EQ.</p>
-        <button class="btn btn-primary" data-close>Got it</button>
+    <div class="briefing" id="briefing" aria-hidden="true">
+      <div class="folder folder-brief">
+        <span class="folder-tab" id="brief-tab">MISSION 01</span>
+        <span class="stamp stamp-corner stamp-slam" id="brief-stamp">TOP SECRET</span>
+        <div class="brief-body">
+          <div class="photo photo-track">
+            <span class="tape" aria-hidden="true"><i></i><i></i></span>
+            <span class="photo-caption" id="brief-track">GLASSHOUSE</span>
+          </div>
+          <pre class="folder-type brief-type" id="brief-type"></pre>
+        </div>
+        <span class="brief-skip">PRESS ENTER TO SKIP</span>
       </div>
     </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <canvas class="sparks" id="sparks" aria-hidden="true"></canvas>
   </div>
-
-  <div class="dialog-layer" id="dialog-quit" role="dialog" aria-modal="true" aria-labelledby="quit-title" hidden>
-    <div class="dialog dialog-sm">
-      <h2 class="dialog-title" id="quit-title">Leave this game?</h2>
-      <p class="dialog-text" id="quit-text">Your score for this game won’t be saved.</p>
-      <div class="dialog-actions">
-        <button class="btn btn-secondary" data-close>Keep playing</button>
-        <button class="btn btn-danger" id="btn-quit-confirm">Leave</button>
-      </div>
-    </div>
+  <div class="crt" aria-hidden="true"></div>
   </div>
-
-  <div class="round-card" id="round-card" aria-hidden="true">
-    <span class="round-card-kicker" id="round-card-kicker">Round</span>
-    <span class="round-card-number" id="round-card-number">1</span>
-    <span class="round-card-song" id="round-card-song">Midnight Drive</span>
-  </div>
-
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <canvas class="sparks" id="sparks" aria-hidden="true"></canvas>
 
   <script src="vendor/luna.global.js"></script>
   <script src="game.js"></script>
   <script src="logic.js"></script>
+  <script src="ui/poly.js"></script>
   <script src="ui/fx.js"></script>
   <script src="ui/field.js"></script>
+  <script src="ui/barrel.js"></script>
   <script src="ui/share.js"></script>
   <script src="main.js"></script>
 </body>

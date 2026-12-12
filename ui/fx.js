@@ -1,12 +1,11 @@
-// Golden Ears: the bits that make it feel alive. Interface sounds (synthesised, quiet, never
-// during listening), gold sparks, counting numbers, and the ambient backdrop. No engine here.
+// Golden Ears: sound, sparks, counters and the typewriter. Everything here is page-side and
+// deliberately 1997: square-wave blips, pixel-square particles, no easing a console couldn't do.
 
 const Fx = (() => {
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Interface sounds ---------------------------------------------------------------------
-  // Played by the page, not the engine, and kept well under the music so they never colour
-  // what the player is judging. Each is a few oscillators with an envelope.
+  // Quiet, short, and never while the player is judging a frequency.
   class Sfx {
     constructor() {
       this.enabled = true;
@@ -14,38 +13,37 @@ const Fx = (() => {
       this.out = undefined;
     }
 
-    /** Browsers start audio only after a gesture; call this from one. */
     unlock() {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
         this.ctx = new AC();
         this.out = this.ctx.createGain();
-        this.out.gain.value = 0.16;
+        this.out.gain.value = 0.13;
         const comp = this.ctx.createDynamicsCompressor();
         this.out.connect(comp).connect(this.ctx.destination);
       }
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     }
 
-    tone(freq, { at = 0, dur = 0.12, type = 'sine', gain = 0.5, attack = 0.004, glide, detune = 0 } = {}) {
+    tone(freq, { at = 0, dur = 0.08, type = 'square', gain = 0.4, glide, attack = 0.002 } = {}) {
       if (!this.enabled || !this.ctx) return;
       const t = this.ctx.currentTime + at;
       const osc = this.ctx.createOscillator();
       const env = this.ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, t);
-      osc.detune.value = detune;
       if (glide) osc.frequency.exponentialRampToValueAtTime(glide, t + dur);
       env.gain.setValueAtTime(0, t);
       env.gain.linearRampToValueAtTime(gain, t + attack);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      env.gain.setValueAtTime(gain, t + dur * 0.7);
+      env.gain.linearRampToValueAtTime(0, t + dur);
       osc.connect(env).connect(this.out);
       osc.start(t);
-      osc.stop(t + dur + 0.05);
+      osc.stop(t + dur + 0.02);
     }
 
-    noise({ at = 0, dur = 0.25, gain = 0.25, from = 800, to = 5000, q = 1.2 } = {}) {
+    noise({ at = 0, dur = 0.2, gain = 0.3, from = 1200, to = 300, q = 0.8 } = {}) {
       if (!this.enabled || !this.ctx) return;
       const t = this.ctx.currentTime + at;
       const len = Math.ceil(this.ctx.sampleRate * dur);
@@ -60,114 +58,108 @@ const Fx = (() => {
       bp.frequency.setValueAtTime(from, t);
       bp.frequency.exponentialRampToValueAtTime(to, t + dur);
       const env = this.ctx.createGain();
-      env.gain.setValueAtTime(0, t);
-      env.gain.linearRampToValueAtTime(gain, t + dur * 0.3);
+      env.gain.setValueAtTime(gain, t);
       env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       src.connect(bp).connect(env).connect(this.out);
       src.start(t);
     }
 
-    hover() { this.tone(2400, { dur: 0.03, gain: 0.06, type: 'triangle' }); }
-    tick() { this.tone(1800, { dur: 0.04, gain: 0.12, type: 'triangle' }); }
-    place() {
-      this.tone(880, { dur: 0.09, gain: 0.28, type: 'triangle', glide: 1320 });
-      this.tone(1760, { at: 0.02, dur: 0.06, gain: 0.08 });
-    }
-    toggle(on) { this.tone(on ? 660 : 495, { dur: 0.08, gain: 0.22, type: 'triangle' }); }
-    lock() {
-      this.noise({ dur: 0.35, gain: 0.22, from: 600, to: 6000 });
-      this.tone(330, { at: 0.05, dur: 0.25, gain: 0.25, glide: 660 });
-    }
-    hint() { this.tone(520, { dur: 0.2, gain: 0.2, type: 'triangle', glide: 390 }); }
-    count() { this.tone(2600 + Math.random() * 300, { dur: 0.025, gain: 0.05, type: 'triangle' }); }
+    // Menu
+    hover() { this.tone(1760, { dur: 0.025, gain: 0.08 }); }
+    tick() { this.tone(1320, { dur: 0.03, gain: 0.14 }); }
+    select() { this.tone(880, { dur: 0.05, gain: 0.3 }); this.tone(1320, { at: 0.05, dur: 0.07, gain: 0.3 }); }
+    back() { this.tone(660, { dur: 0.05, gain: 0.25 }); this.tone(440, { at: 0.05, dur: 0.08, gain: 0.25 }); }
+    toggle(on) { this.tone(on ? 740 : 494, { dur: 0.06, gain: 0.28 }); this.tone(on ? 988 : 370, { at: 0.06, dur: 0.05, gain: 0.2 }); }
+    key() { this.noise({ dur: 0.03, gain: 0.12, from: 3000, to: 1500, q: 2 }); }
+    place() { this.tone(660, { dur: 0.05, gain: 0.3, glide: 990 }); }
+    count() { this.tone(2200, { dur: 0.018, gain: 0.07 }); }
 
-    /** A chord that gets brighter and fuller with the grade. */
+    /** Lock in: the mic "fires". A thump and a rising sweep. */
+    fire() {
+      this.noise({ dur: 0.25, gain: 0.5, from: 500, to: 80, q: 0.6 });
+      this.tone(110, { dur: 0.22, gain: 0.5, type: 'triangle', glide: 40 });
+      this.tone(1200, { at: 0.08, dur: 0.18, gain: 0.12, glide: 3200 });
+    }
+
+    /** A rubber stamp hitting paper. */
+    stamp() {
+      this.noise({ dur: 0.12, gain: 0.7, from: 400, to: 120, q: 0.5 });
+      this.tone(90, { dur: 0.14, gain: 0.5, type: 'sine', glide: 45 });
+    }
+
+    /** Q's gadget: three bleeps up, then a scanner warble. */
+    gadget() {
+      [660, 880, 1320].forEach((f, i) => this.tone(f, { at: i * 0.07, dur: 0.06, gain: 0.25 }));
+      this.tone(1500, { at: 0.26, dur: 0.5, gain: 0.08, glide: 2600 });
+    }
+
     verdict(gradeId) {
-      const chords = {
-        golden: [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568],
-        sharp: [523.25, 659.25, 783.99, 1046.5],
-        close: [440, 554.37, 659.25],
-        warm: [392, 466.16],
-        off: [293.66, 277.18],
+      const lines = {
+        golden: [[523, 0], [659, 0.08], [784, 0.16], [1047, 0.24], [1319, 0.36]],
+        sharp: [[523, 0], [659, 0.08], [784, 0.16], [1047, 0.26]],
+        close: [[440, 0], [554, 0.09], [659, 0.18]],
+        warm: [[392, 0], [370, 0.14]],
+        off: [[294, 0], [262, 0.14], [233, 0.3]],
       };
-      const notes = chords[gradeId] ?? chords.off;
-      notes.forEach((f, i) => this.tone(f, { at: i * 0.055, dur: 0.9 - i * 0.05, gain: 0.22 / Math.sqrt(i + 1), type: i ? 'sine' : 'triangle' }));
-      if (gradeId === 'golden') this.noise({ at: 0.12, dur: 0.9, gain: 0.08, from: 6000, to: 12000, q: 0.7 });
+      for (const [f, at] of lines[gradeId] ?? lines.off) this.tone(f, { at, dur: 0.16, gain: 0.26 });
     }
 
+    /** Mission complete: four brassy stabs and a hold. */
     fanfare() {
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, { at: i * 0.12, dur: 0.6, gain: 0.2, type: 'triangle' }));
-      this.tone(1568, { at: 0.5, dur: 1.4, gain: 0.12 });
+      [[392, 0], [523, 0.14], [659, 0.28], [784, 0.42]].forEach(([f, at]) => this.tone(f, { at, dur: 0.14, gain: 0.3, type: 'sawtooth' }));
+      this.tone(1047, { at: 0.56, dur: 0.9, gain: 0.22, type: 'sawtooth' });
+      this.tone(523, { at: 0.56, dur: 0.9, gain: 0.14, type: 'square' });
+    }
+
+    failure() {
+      [[330, 0], [311, 0.2], [294, 0.4], [262, 0.6]].forEach(([f, at]) => this.tone(f, { at, dur: 0.2, gain: 0.26, type: 'sawtooth' }));
     }
   }
 
-  // Sparks -------------------------------------------------------------------------------
-  // One full-screen canvas that only animates while there are particles in flight.
+  // Sparks: square pixels, gravity, no fade curve a console couldn't afford -----------------
   class Sparks {
-    constructor(canvas) {
+    constructor(canvas, stage) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
+      this.stage = stage; // the element whose coordinate space we draw in
       this.parts = [];
       this.running = false;
-      this.resize();
-      window.addEventListener('resize', () => this.resize());
+      this.canvas.width = stage.offsetWidth;
+      this.canvas.height = stage.offsetHeight;
     }
 
-    resize() {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      this.dpr = dpr;
-      this.canvas.width = Math.round(innerWidth * dpr);
-      this.canvas.height = Math.round(innerHeight * dpr);
-    }
-
-    burst(x, y, { count = 60, power = 1, spread = Math.PI * 2, angle = -Math.PI / 2, colors } = {}) {
+    /** x, y in stage units. */
+    burst(x, y, { count = 50, power = 1, colors } = {}) {
       if (reducedMotion()) return;
-      const palette = colors ?? ['#fff1cc', '#ffe3a3', '#f0c66b', '#d9a34a', '#fffaf0'];
+      const palette = colors ?? ['#fff2c2', '#f6d77a', '#e4bd5a', '#c9952e', '#ffffff'];
       for (let i = 0; i < count; i++) {
-        const a = angle + (Math.random() - 0.5) * spread;
-        const v = (2 + Math.random() * 7) * power;
-        this.parts.push({
-          x,
-          y,
-          vx: Math.cos(a) * v,
-          vy: Math.sin(a) * v,
-          life: 1,
-          decay: 0.008 + Math.random() * 0.018,
-          size: 1 + Math.random() * 2.6,
-          color: palette[(Math.random() * palette.length) | 0],
-          twinkle: Math.random() * Math.PI * 2,
-        });
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.6;
+        const v = (3 + Math.random() * 9) * power;
+        this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 30 + Math.random() * 30, size: 3 + Math.floor(Math.random() * 3) * 2, color: palette[(Math.random() * palette.length) | 0] });
       }
       if (!this.running) {
         this.running = true;
-        requestAnimationFrame((t) => this.frame(t));
+        requestAnimationFrame(() => this.frame());
       }
     }
 
     frame() {
-      const { ctx, dpr } = this;
-      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-      ctx.globalCompositeOperation = 'lighter';
+      const { ctx, canvas } = this;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       for (const p of this.parts) {
-        p.vx *= 0.975;
-        p.vy = p.vy * 0.975 + 0.12;
+        p.vy += 0.45;
         p.x += p.vx;
         p.y += p.vy;
-        p.life -= p.decay;
-        p.twinkle += 0.3;
-        const alpha = Math.max(0, p.life) * (0.65 + 0.35 * Math.sin(p.twinkle));
-        ctx.globalAlpha = alpha;
+        p.life -= 1;
+        if (p.life < 12 && p.life % 2) continue; // flicker out, like a sprite with no alpha
         ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x * dpr, p.y * dpr, p.size * dpr * (0.6 + p.life * 0.6), 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
       }
-      ctx.globalAlpha = 1;
       this.parts = this.parts.filter((p) => p.life > 0);
-      if (this.parts.length) requestAnimationFrame((t) => this.frame(t));
+      if (this.parts.length) requestAnimationFrame(() => this.frame());
       else {
         this.running = false;
-        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
       }
     }
   }
@@ -175,7 +167,6 @@ const Fx = (() => {
   // Numbers ------------------------------------------------------------------------------
   const format = (n) => Math.round(n).toLocaleString('en-GB');
 
-  /** Count an element's number from `from` to `to`, easing out. Resolves when done. */
   function countUp(el, from, to, { ms = 900, onStep } = {}) {
     if (reducedMotion() || from === to) {
       el.textContent = format(to);
@@ -183,16 +174,15 @@ const Fx = (() => {
     }
     return new Promise((resolve) => {
       const start = performance.now();
-      let last = from;
+      let lastStep = from;
       const step = (now) => {
         const t = Math.min(1, (now - start) / ms);
-        const eased = 1 - (1 - t) ** 4;
-        const value = from + (to - from) * eased;
+        const value = from + (to - from) * t; // linear: a console counter, not a tween
         const text = format(value);
         if (el.textContent !== text) el.textContent = text;
-        if (onStep && Math.abs(value - last) >= Math.max(1, Math.abs(to - from) / 14)) {
+        if (onStep && Math.abs(value - lastStep) >= Math.max(1, Math.abs(to - from) / 12)) {
           onStep();
-          last = value;
+          lastStep = value;
         }
         if (t < 1) requestAnimationFrame(step);
         else resolve();
@@ -201,63 +191,40 @@ const Fx = (() => {
     });
   }
 
-  // Ambient backdrop ---------------------------------------------------------------------
-  // Slow warm light behind everything, drawn small and blurred by CSS, so it costs almost
-  // nothing. It swells with the music's level while a round plays.
-  class Ambient {
-    constructor(canvas) {
-      this.canvas = canvas;
-      this.ctx = canvas.getContext('2d');
-      this.level = 0;
-      this.target = 0;
-      this.focus = 0.5;
-      this.focusTarget = 0.5;
-      this.t = Math.random() * 100;
-      this.last = 0;
-      this.resize();
-      window.addEventListener('resize', () => this.resize());
-      requestAnimationFrame((now) => this.frame(now));
+  // Typewriter ---------------------------------------------------------------------------
+  /**
+   * Types `text` into `el`. Returns { done, cancel }. Cancelling finishes the text at once,
+   * so a skipped briefing still reads in full.
+   */
+  function typewriter(el, text, { cps = 46, onKey } = {}) {
+    let cancelled = false;
+    el.textContent = '';
+    if (reducedMotion()) {
+      el.textContent = text;
+      return { done: Promise.resolve(), cancel() {} };
     }
-
-    resize() {
-      // A quarter of the window is plenty: the CSS blur hides every pixel.
-      this.canvas.width = Math.max(64, Math.round(innerWidth / 4));
-      this.canvas.height = Math.max(48, Math.round(innerHeight / 4));
-    }
-
-    setLevel(v) { this.target = Math.max(0, Math.min(1, v)); }
-    setFocus(u) { this.focusTarget = u; }
-
-    frame(now) {
-      requestAnimationFrame((n) => this.frame(n));
-      if (document.hidden || now - this.last < 33) return; // 30 fps is plenty for light this soft
-      const dt = Math.min(0.1, (now - this.last) / 1000);
-      this.last = now;
-      this.t += dt * (reducedMotion() ? 0 : 1);
-      this.level += (this.target - this.level) * 0.12;
-      this.focus += (this.focusTarget - this.focus) * 0.04;
-      const { ctx, canvas } = this;
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
-      const blob = (x, y, r, color, alpha) => {
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, color.replace('A', alpha.toFixed(3)));
-        g.addColorStop(1, color.replace('A', '0'));
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
+    const done = new Promise((resolve) => {
+      let i = 0;
+      const tick = () => {
+        if (cancelled) {
+          el.textContent = text;
+          resolve();
+          return;
+        }
+        i += 1;
+        el.textContent = text.slice(0, i);
+        if (onKey && text[i - 1] !== ' ') onKey();
+        if (i >= text.length) resolve();
+        else setTimeout(tick, text[i - 1] === '\n' ? 220 : 1000 / cps);
       };
-      const t = this.t;
-      const lv = this.level;
-      blob(w * (0.25 + 0.08 * Math.sin(t * 0.13)), h * (0.18 + 0.06 * Math.cos(t * 0.11)), w * 0.55, 'rgba(240,180,90,A)', 0.16 + lv * 0.08);
-      blob(w * (0.82 + 0.06 * Math.cos(t * 0.09)), h * (0.86 + 0.05 * Math.sin(t * 0.15)), w * 0.5, 'rgba(190,110,60,A)', 0.12 + lv * 0.06);
-      blob(w * this.focus, h * (0.55 + 0.03 * Math.sin(t * 0.7)), w * (0.22 + lv * 0.12), 'rgba(255,214,140,A)', 0.04 + lv * 0.16);
-    }
+      tick();
+    });
+    return { done, cancel: () => (cancelled = true) };
   }
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  return { Sfx, Sparks, Ambient, countUp, format, reducedMotion, wait };
+  return { Sfx, Sparks, countUp, typewriter, format, reducedMotion, wait };
 })();
 
 globalThis.Fx = Fx;

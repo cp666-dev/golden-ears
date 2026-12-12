@@ -1,18 +1,8 @@
-// Golden Ears: the result card, drawn on a canvas at 1200 x 630 (the size social sites
-// preview), and the copy-to-clipboard text.
+// Golden Ears: the mission report card (1200 x 630 PNG) and the copy-to-clipboard text.
 
 const Share = (() => {
   const G = globalThis.GoldenGame;
 
-  function goldGradient(ctx, y0, y1) {
-    const g = ctx.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, '#fff1cc');
-    g.addColorStop(0.45, '#f4cf7c');
-    g.addColorStop(1, '#c99238');
-    return g;
-  }
-
-  /** Draw the card and resolve to a PNG Blob. */
   async function card({ mode, total, rank, results, rounds, day }) {
     await document.fonts.ready;
     const W = 1200;
@@ -22,105 +12,76 @@ const Share = (() => {
     canvas.height = H;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#0b0a09';
+    ctx.fillStyle = '#05080a';
     ctx.fillRect(0, 0, W, H);
-    const glow = (x, y, r, color) => {
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, color);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    };
-    glow(260, 120, 520, 'rgba(240,180,90,0.22)');
-    glow(1050, 600, 480, 'rgba(190,110,60,0.16)');
+    // A console frame buffer: a soft green vignette and scanlines.
+    const g = ctx.createRadialGradient(W / 2, H / 2, 100, W / 2, H / 2, 760);
+    g.addColorStop(0, 'rgba(20, 50, 30, 0.55)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = 'rgba(255,236,204,0.12)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(24.5, 24.5, W - 49, H - 49);
-
-    // Brand
-    ctx.fillStyle = '#f5efe4';
-    ctx.font = '400 40px "Instrument Serif"';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText('Golden', 72, 110);
-    const goldenW = ctx.measureText('Golden ').width;
-    ctx.font = 'italic 400 40px "Instrument Serif"';
-    ctx.fillStyle = goldGradient(ctx, 80, 112);
-    ctx.fillText('Ears', 72 + goldenW, 110);
+    ctx.fillStyle = '#e4bd5a';
+    ctx.font = '400 54px Michroma';
+    ctx.fillText('GOLDEN EARS', 80, 130);
+    ctx.fillStyle = '#9ad39b';
+    ctx.font = '400 22px Michroma';
+    ctx.fillText('MISSION REPORT', 82, 170);
 
-    ctx.font = '500 15px "JetBrains Mono"';
-    ctx.fillStyle = '#8a8276';
-    const label = (day ? `DAILY EAR #${G.dayNumber(day)}` : mode.name.toUpperCase()) + `  ·  ${rounds.length} ROUNDS`;
-    ctx.fillText(label.split('').join(String.fromCharCode(8202)), 72, 150);
+    ctx.fillStyle = '#d7d2c4';
+    ctx.font = '400 40px "Jersey 20"';
+    const label = day ? `TODAY'S MISSION  #${G.dayNumber(day)}` : mode.name.toUpperCase();
+    ctx.fillText(label, 82, 232);
 
-    // Rank medallion
-    const cx = 960;
-    const cy = 250;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 120, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255,236,204,0.1)';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.beginPath();
-    const share = Math.min(1, total / G.maxScore(mode));
-    ctx.arc(cx, cy, 120, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * share);
-    ctx.strokeStyle = goldGradient(ctx, cy - 120, cy + 120);
-    ctx.lineCap = 'round';
-    ctx.shadowColor = 'rgba(240,198,107,0.6)';
-    ctx.shadowBlur = 18;
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.font = 'italic 400 150px "Instrument Serif"';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = goldGradient(ctx, cy - 70, cy + 50);
-    ctx.fillText(rank.letter, cx, cy + 48);
-    ctx.font = '400 30px "Instrument Serif"';
-    ctx.fillStyle = '#c4bbad';
-    ctx.fillText(rank.title, cx, cy + 178);
-    ctx.textAlign = 'left';
+    // Status, GoldenEye style.
+    ctx.font = '400 24px Michroma';
+    ctx.fillStyle = rank.status === 'FAILED' ? '#d9534f' : '#f0f0e6';
+    ctx.fillText(`MISSION STATUS: ${rank.status}`, 82, 290);
 
     // Score
-    ctx.font = '200 132px Inter';
-    ctx.fillStyle = '#f5efe4';
+    ctx.fillStyle = '#f6e7b6';
+    ctx.font = '400 150px "Jersey 20"';
     const scoreText = total.toLocaleString('en-GB');
-    ctx.fillText(scoreText, 66, 330);
+    ctx.fillText(scoreText, 76, 440);
     const sw = ctx.measureText(scoreText).width;
-    ctx.font = '500 18px "JetBrains Mono"';
-    ctx.fillStyle = '#8a8276';
-    ctx.fillText('PTS', 66 + sw + 16, 330);
+    ctx.fillStyle = '#9ad39b';
+    ctx.font = '400 30px "Jersey 20"';
+    ctx.fillText('PTS', 90 + sw, 440);
 
-    // One bar per round: height is accuracy, no answers given away.
-    const bx = 72;
-    const by = 520;
-    const bw = 54;
+    ctx.fillStyle = '#e4bd5a';
+    ctx.font = '400 26px Michroma';
+    ctx.fillText(`RANK: ${rank.title.toUpperCase()}`, 82, 500);
+
+    // One bar per round, in 6 px blocks.
+    const bx = 760;
+    const by = 470;
+    const bw = 36;
     const gap = 14;
     results.forEach((r, i) => {
-      const h = 16 + r.accuracy * 120;
+      const blocks = Math.max(1, Math.round(r.accuracy * 14));
       const x = bx + i * (bw + gap);
-      ctx.fillStyle = 'rgba(255,236,204,0.06)';
-      roundRect(ctx, x, by - 136, bw, 136, 8);
-      ctx.fill();
-      ctx.fillStyle = r.accuracy > 0.5 ? goldGradient(ctx, by - h, by) : 'rgba(240,198,107,0.35)';
-      roundRect(ctx, x, by - h, bw, h, 8);
-      ctx.fill();
+      for (let b = 0; b < 14; b++) {
+        ctx.fillStyle = b < blocks ? (r.accuracy > 0.5 ? '#e4bd5a' : '#7a6a3a') : '#1b2a20';
+        ctx.fillRect(x, by - b * 12, bw, 8);
+      }
     });
-    ctx.font = '500 15px "JetBrains Mono"';
-    ctx.fillStyle = '#5a544c';
-    ctx.fillText('Played on the LUNA engine', 72, 568);
+    ctx.fillStyle = '#5f7a66';
+    ctx.font = '400 22px "Jersey 20"';
+    ctx.fillText(`${rounds.length} ROUNDS`, bx, by + 40);
+
+    ctx.fillStyle = '#5f7a66';
+    ctx.font = '400 20px "Jersey 20"';
+    ctx.fillText('PLAYED ON THE LUNA ENGINE', 82, 580);
     ctx.textAlign = 'right';
-    ctx.fillText('Can you hear it?', W - 72, 568);
+    ctx.fillStyle = '#9ad39b';
+    ctx.fillText('LICENSED TO EQ', W - 80, 580);
 
+    for (let y = 0; y < H; y += 3) {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, y, W, 1);
+    }
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-  }
-
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
   }
 
   async function copy(text) {
@@ -128,7 +89,6 @@ const Share = (() => {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      // LUNA's web view and some browsers refuse the async clipboard; fall back to a selection.
       const area = document.createElement('textarea');
       area.value = text;
       area.style.position = 'fixed';

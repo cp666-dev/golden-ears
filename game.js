@@ -29,9 +29,9 @@ const GoldenGame = (() => {
   const MODES = {
     apprentice: {
       id: 'apprentice',
-      name: 'Apprentice',
-      tagline: 'Octave bands. A big, obvious boost.',
-      detail: '8 bands · +12 dB',
+      name: 'Agent',
+      tagline: 'Octave bands. The suspect is loud and clumsy.',
+      detail: '8 BANDS / +12 dB',
       bands: OCTAVE_BANDS,
       range: [50, 11000],
       gainDb: 12,
@@ -42,9 +42,9 @@ const GoldenGame = (() => {
     },
     engineer: {
       id: 'engineer',
-      name: 'Engineer',
-      tagline: 'Third-octaves. A studio-sized move.',
-      detail: '21 bands · +9 dB',
+      name: 'Secret Agent',
+      tagline: 'Third-octave bands. A professional job.',
+      detail: '21 BANDS / +9 dB',
       bands: THIRD_OCTAVE_BANDS,
       range: [90, 11000],
       gainDb: 9,
@@ -55,9 +55,9 @@ const GoldenGame = (() => {
     },
     golden: {
       id: 'golden',
-      name: 'Mastering',
-      tagline: 'Any frequency. Boost or cut.',
-      detail: 'Continuous · ±6 dB',
+      name: '00 Agent',
+      tagline: 'Any frequency. Boosts and cuts. No backup.',
+      detail: 'CONTINUOUS / \u00b16 dB',
       bands: null,
       range: [60, 12000],
       gainDb: 6,
@@ -69,7 +69,31 @@ const GoldenGame = (() => {
   };
 
   /** The daily challenge: everyone gets the same five rounds on the same day. */
-  const DAILY = { ...MODES.engineer, id: 'daily', name: 'Daily Ear', rounds: 5 };
+  const DAILY = { ...MODES.engineer, id: 'daily', name: "Today's Mission", rounds: 5 };
+
+  /** Round codenames. One Bond film each, roughed up by an audio engineer. */
+  const MISSIONS = [
+    'Dr. No-Mids', 'From Russia With Lows', 'Goldfader', 'Thunderbass', 'You Only Mix Twice',
+    'De-Essers Are Forever', 'Live and Let Dither', 'The Man With the Golden Gain', 'The Spy Who Loved Mids',
+    'Boomraker', 'For Your Ears Only', 'A Q to a Kill', 'The Living Decibels', 'Licence to Cut',
+    'Tomorrow Never Dithers', 'The Width Is Not Enough', 'Dry Another Day', 'Quantum of Sibilance',
+    'High Shelf Fall', 'Spectral', 'No Time to Dither',
+  ];
+
+  /** What M says on the radio after each guess. */
+  const DEBRIEF = {
+    golden: ['Dead on, 00.', 'Pour yourself something.'],
+    sharp: ['Close enough for government work.', 'Carry on.'],
+    close: ['Right building.', 'Wrong floor.'],
+    warm: ['That was the car park, 00.', 'The suspect is inside.'],
+    off: ['M would like a word.', 'Drag the scope to hear where it was.'],
+  };
+
+  /** Q's lines when you ask for a gadget. */
+  const Q_LINES = [
+    'Try the scanner, 00. And do try to bring it back in one piece.',
+    'Second gadget. Standard issue. Please stop losing them.',
+  ];
 
   const GRADES = [
     { id: 'golden', label: 'Golden', max: 0.25 },
@@ -158,6 +182,7 @@ const GoldenGame = (() => {
   function deal(mode, seed, songIds) {
     const rand = rng(seed);
     const rounds = [];
+    const codenames = [...MISSIONS];
     let lastSong;
     let lastRegion;
     for (let i = 0; i < mode.rounds; i++) {
@@ -175,7 +200,8 @@ const GoldenGame = (() => {
       let songId = songIds[Math.floor(rand() * songIds.length)];
       if (songIds.length > 1 && songId === lastSong) songId = songIds[(songIds.indexOf(songId) + 1) % songIds.length];
       lastSong = songId;
-      rounds.push({ index: i, freq, gainDb: cut ? -mode.gainDb : mode.gainDb, q: mode.q, songId });
+      const codename = codenames.splice(Math.floor(rand() * codenames.length), 1)[0];
+      rounds.push({ index: i, freq, gainDb: cut ? -mode.gainDb : mode.gainDb, q: mode.q, songId, codename });
     }
     return rounds;
   }
@@ -237,11 +263,11 @@ const GoldenGame = (() => {
   /** A letter for the whole game, from the share of the best total. */
   function rank(total, mode) {
     const share = total / maxScore(mode);
-    if (share >= 0.82) return { letter: 'S', title: 'Golden Ears' };
-    if (share >= 0.65) return { letter: 'A', title: 'Mastering Engineer' };
-    if (share >= 0.48) return { letter: 'B', title: 'Mix Engineer' };
-    if (share >= 0.3) return { letter: 'C', title: 'Assistant Engineer' };
-    return { letter: 'D', title: 'Runner' };
+    if (share >= 0.82) return { letter: 'S', title: 'Double-O Ears', status: 'COMPLETED', cheat: 'golden_mic' };
+    if (share >= 0.65) return { letter: 'A', title: 'Field Agent', status: 'COMPLETED', cheat: 'big_head' };
+    if (share >= 0.48) return { letter: 'B', title: 'Analyst', status: 'COMPLETED' };
+    if (share >= 0.3) return { letter: 'C', title: 'Trainee', status: 'INCOMPLETE' };
+    return { letter: 'D', title: 'Tea Duty', status: 'FAILED' };
   }
 
   /**
@@ -335,9 +361,9 @@ const GoldenGame = (() => {
 
   /** The text a player pastes into a chat: no spoilers, one bar per round. */
   function shareText({ mode, total, results, day }) {
-    const title = day ? `Golden Ears · Daily #${dayNumber(day)}` : `Golden Ears · ${mode.name}`;
+    const title = day ? `GOLDEN EARS · Daily #${dayNumber(day)}` : `GOLDEN EARS · ${mode.name}`;
     const bars = results.map((r) => BARS[Math.min(7, Math.floor(r.accuracy * 8))]).join('');
-    return `${title}\n${total.toLocaleString('en-GB')} pts  ${bars}\nCan you hear it?`;
+    return `${title}\nMission report: ${total.toLocaleString('en-GB')} pts  ${bars}\nLicensed to EQ.`;
   }
 
   return {
@@ -347,6 +373,9 @@ const GoldenGame = (() => {
     MODES,
     DAILY,
     GRADES,
+    MISSIONS,
+    DEBRIEF,
+    Q_LINES,
     MAX_HINTS,
     HINT_PENALTY,
     rng,
