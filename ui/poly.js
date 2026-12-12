@@ -78,16 +78,19 @@ const Poly = (() => {
     };
     const b = ring(-h / 2, r);
     const t = ring(h / 2, r2);
+    // A y-axis ring runs the other way round, so its faces wind the other way too.
+    const flip = axis === 'y';
+    const tri = (p, q, r2) => (flip ? [p, r2, q, color] : [p, q, r2, color]);
     for (let i = 0; i < segs; i++) {
       const j = (i + 1) % segs;
-      faces.push([b + i, b + j, t + j, color], [b + i, t + j, t + i, color]);
+      faces.push(tri(b + i, b + j, t + j), tri(b + i, t + j, t + i));
     }
     if (cap) {
       const cb = verts.push(axis === 'x' ? [-h / 2, 0, 0] : axis === 'z' ? [0, 0, -h / 2] : [0, -h / 2, 0]) - 1;
       const ct = verts.push(axis === 'x' ? [h / 2, 0, 0] : axis === 'z' ? [0, 0, h / 2] : [0, h / 2, 0]) - 1;
       for (let i = 0; i < segs; i++) {
         const j = (i + 1) % segs;
-        faces.push([cb, b + j, b + i, color], [ct, t + i, t + j, color]);
+        faces.push(tri(cb, b + j, b + i), tri(ct, t + i, t + j));
       }
     }
     return { verts, faces };
@@ -277,8 +280,8 @@ const Poly = (() => {
   const POSES = {
     // Shoulder angles are [pitch, yaw, roll]: pitch toward the camera is negative, roll out from the body
     // is positive on the right arm and negative on the left.
-    idle: { bodyYaw: 0.35, headYaw: -0.2, headPitch: 0.05, rShoulder: [0.3, 0, 0.12], rElbow: 1.1, lShoulder: [-0.5, 0.1, 2.3], lElbow: 2.5, lean: 0 },
-    listen: { bodyYaw: 0.5, headYaw: -0.35, headPitch: 0.12, rShoulder: [0.2, 0, 0.15], rElbow: 1.2, lShoulder: [-0.5, 0.1, 2.3], lElbow: 2.5, lean: 0.04 },
+    idle: { bodyYaw: 0.35, headYaw: -0.2, headPitch: 0.05, rShoulder: [-0.4, 0, 0.45], rElbow: 0.9, lShoulder: [-0.5, 0.1, 2.3], lElbow: 2.5, lean: 0 },
+    listen: { bodyYaw: 0.5, headYaw: -0.35, headPitch: 0.12, rShoulder: [-0.6, 0, 0.5], rElbow: 1.0, lShoulder: [-0.5, 0.1, 2.3], lElbow: 2.5, lean: 0.04 },
     aim: { bodyYaw: 0.1, headYaw: 0, headPitch: 0, rShoulder: [-1.5, 0, 0.1], rElbow: 0.1, lShoulder: [-0.5, 0.1, 2.3], lElbow: 2.5, lean: -0.03 },
     fire: { bodyYaw: 0.05, headYaw: 0, headPitch: -0.05, rShoulder: [-1.65, 0, 0.1], rElbow: 0.3, lShoulder: [-0.5, 0.1, 2.3], lElbow: 2.5, lean: -0.1 },
     celebrate: { bodyYaw: 0, headYaw: 0, headPitch: -0.3, rShoulder: [-2.7, 0, -0.7], rElbow: 0.4, lShoulder: [-2.7, 0, 0.7], lElbow: 0.4, lean: -0.06 },
@@ -316,7 +319,7 @@ const Poly = (() => {
       p.head = merge(
         box(0.3, 0.34, 0.3, C.skin, { y0: 0 }),
         transformed(box(0.33, 0.1, 0.33, C.hair, { y0: 0.28 }), T(0, 0, -0.02)),
-        transformed(box(0.33, 0.14, 0.08, C.hair, { y0: 0.16 }), T(0, 0, -0.14)),
+        transformed(box(0.33, 0.1, 0.08, C.hair, { y0: 0.22 }), T(0, 0, -0.14)),
         transformed(box(0.05, 0.04, 0.02, C.eye), T(-0.07, 0.2, 0.155)),
         transformed(box(0.05, 0.04, 0.02, C.eye), T(0.07, 0.2, 0.155)),
         transformed(box(0.08, 0.02, 0.02, C.hair), T(0.03, 0.09, 0.155)),

@@ -81,6 +81,9 @@ const Fx = (() => {
       this.tone(1200, { at: 0.08, dur: 0.18, gain: 0.12, glide: 3200 });
     }
 
+    /** Mic feedback: the squeal when the agent fires. */
+    squeal() { this.tone(2800, { dur: 0.09, gain: 0.1, type: 'sine', glide: 1400 }); }
+
     /** A rubber stamp hitting paper. */
     stamp() {
       this.noise({ dur: 0.12, gain: 0.7, from: 400, to: 120, q: 0.5 });
@@ -203,23 +206,33 @@ const Fx = (() => {
       el.textContent = text;
       return { done: Promise.resolve(), cancel() {} };
     }
+    let timer;
+    let finish;
     const done = new Promise((resolve) => {
+      finish = resolve;
       let i = 0;
       const tick = () => {
-        if (cancelled) {
-          el.textContent = text;
-          resolve();
-          return;
-        }
+        if (cancelled) return;
         i += 1;
         el.textContent = text.slice(0, i);
         if (onKey && text[i - 1] !== ' ') onKey();
-        if (i >= text.length) resolve();
-        else setTimeout(tick, text[i - 1] === '\n' ? 220 : 1000 / cps);
+        if (i >= text.length) {
+          cancelled = true;
+          resolve();
+        } else timer = setTimeout(tick, text[i - 1] === '\n' ? 220 : 1000 / cps);
       };
       tick();
     });
-    return { done, cancel: () => (cancelled = true) };
+    // Cancelling finishes at once: the old timer is cleared, so it can never write over
+    // whatever is typed into the element next.
+    const cancel = () => {
+      if (cancelled) return;
+      cancelled = true;
+      clearTimeout(timer);
+      el.textContent = text;
+      finish();
+    };
+    return { done, cancel };
   }
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));

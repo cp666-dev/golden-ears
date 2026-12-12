@@ -202,7 +202,48 @@ const AddOnLogic = (() => {
     return push;
   }
 
+  // Spark ---------------------------------------------------------------------------------
+  // The "improve your ear" offer: the same flow Vocal Doctor settled on. The test partner's
+  // Impact link lands on the Spark product page; the same partner ids as a deep link (`u=`)
+  // land on the cart with Spark Monthly (UAD-SPARK-MONTHLY) in it and keep the attribution.
+  const SPARK = {
+    ADD_ON_ID: 'com.cp.golden_ears',
+    CART_URL: 'https://www.uaudio.com/cart?item=39735974068313',
+    PARTNER_LINK: 'https://universalaudio.pxf.io/c/6580323/3133407/39245?u=' + encodeURIComponent('https://www.uaudio.com/cart?item=39735974068313'),
+  };
+
+  /**
+   * The address the offer opens: https only. An Impact link (any host but uaudio.com) gets
+   * subId1 set to this Add On's id unless it has one, so Impact reports which Add On earned it.
+   */
+  function offerLink(link = SPARK.PARTNER_LINK, subId = SPARK.ADD_ON_ID) {
+    let url;
+    try {
+      url = new URL(String(link ?? '').trim());
+    } catch {
+      return { url: null, error: 'Not a link.' };
+    }
+    if (url.protocol !== 'https:') return { url: null, error: 'The link must start with https://' };
+    const store = url.hostname === 'uaudio.com' || url.hostname.endsWith('.uaudio.com');
+    if (!store && !url.searchParams.has('subId1')) url.searchParams.set('subId1', subId);
+    return { url: url.toString(), error: null, impact: !store };
+  }
+
+  /** Open the offer in the user's own browser: LUNA's openUrl on the desktop, a new tab on the web. */
+  async function openOffer(luna, url) {
+    const available = await Promise.resolve(luna?.gui?.available?.()).catch(() => false);
+    if (available) {
+      await luna.gui.openUrl(url);
+      return 'luna';
+    }
+    globalThis.open?.(url, '_blank', 'noopener');
+    return 'tab';
+  }
+
   return {
+    SPARK,
+    offerLink,
+    openOffer,
     OWN_SESSION,
     SESSION_NAME,
     TRACK_PREFIX,

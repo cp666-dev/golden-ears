@@ -114,6 +114,33 @@ describe('rig', () => {
   });
 });
 
+describe('Spark offer', () => {
+  it('opens the Spark Monthly cart through the partner link, tagged with this Add On', () => {
+    expect(logic.offerLink()).toMatchObject({
+      impact: true,
+      url: 'https://universalaudio.pxf.io/c/6580323/3133407/39245?u=https%3A%2F%2Fwww.uaudio.com%2Fcart%3Fitem%3D39735974068313&subId1=com.cp.golden_ears',
+    });
+    expect(logic.offerLink(logic.SPARK.CART_URL)).toMatchObject({ url: logic.SPARK.CART_URL, impact: false });
+    expect(logic.offerLink('https://uaudio.pxf.io/abc').url).toBe('https://uaudio.pxf.io/abc?subId1=com.cp.golden_ears');
+    expect(logic.offerLink('http://example.com').error).toMatch(/https/);
+  });
+
+  it('opens the link in a new tab when there is no LUNA window to do it', async () => {
+    const opened = [];
+    globalThis.open = (url, target) => opened.push([url, target]);
+    await logic.openOffer(undefined, 'https://example.com/x');
+    expect(opened).toEqual([['https://example.com/x', '_blank']]);
+    delete globalThis.open;
+  });
+
+  it('asks LUNA to open the link when it has a window', async () => {
+    const { luna, engine } = await connected({ withRig: false });
+    await logic.openOffer(luna, 'https://example.com/x');
+    await engine.settled();
+    expect(engine.requests.some((r) => r.path.startsWith('/gui') && JSON.stringify(r).includes('https://example.com/x'))).toBe(true);
+  });
+});
+
 describe('rounds', () => {
   it('hides the move in band 4 as one undo step, level-matching boosts', async () => {
     const { rig, engine } = await rigged();

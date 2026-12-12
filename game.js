@@ -10,11 +10,11 @@ const GoldenGame = (() => {
   const REGIONS = [
     { id: 'sub', name: 'Sub', short: 'Sub', lo: 20, hi: 60, feel: 'Felt more than heard. Rumble, weight, the floor shaking.' },
     { id: 'bass', name: 'Bass', short: 'Bass', lo: 60, hi: 250, feel: 'Kick thump and bass body. Warmth, or mud when overdone.' },
-    { id: 'lowmid', name: 'Low mids', short: 'Lo mid', lo: 250, hi: 500, feel: 'Boxy, woody, cardboard. Where mixes go muddy.' },
-    { id: 'mid', name: 'Mids', short: 'Mid', lo: 500, hi: 2000, feel: 'Honk, nasal, telephone. The heart of most instruments.' },
-    { id: 'uppermid', name: 'Upper mids', short: 'Hi mid', lo: 2000, hi: 4000, feel: 'Bite and attack. Harsh and tiring when pushed.' },
-    { id: 'presence', name: 'Presence', short: 'Pres.', lo: 4000, hi: 6000, feel: 'Clarity and edge. Vocals and snares jump forward.' },
-    { id: 'brilliance', name: 'Brilliance', short: 'Brill.', lo: 6000, hi: 20000, feel: 'Sparkle, air and sizzle. Hats, breath, shimmer.' },
+    { id: 'lowmid', name: 'Low mid', short: 'Low mid', lo: 250, hi: 500, feel: 'Boxy, woody, cardboard. Where mixes go muddy.' },
+    { id: 'mid', name: 'Mid', short: 'Mid', lo: 500, hi: 2000, feel: 'Honk, nasal, telephone. The heart of most instruments.' },
+    { id: 'uppermid', name: 'High mid', short: 'High mid', lo: 2000, hi: 4000, feel: 'Bite and attack. Harsh and tiring when pushed.' },
+    { id: 'presence', name: 'Presence', short: 'Presence', lo: 4000, hi: 6000, feel: 'Clarity and edge. Vocals and snares jump forward.' },
+    { id: 'brilliance', name: 'Air', short: 'Air', lo: 6000, hi: 20000, feel: 'Sparkle, air and sizzle. Hats, breath, shimmer.' },
   ];
 
   const OCTAVE_BANDS = [63, 125, 250, 500, 1000, 2000, 4000, 8000];
@@ -43,7 +43,7 @@ const GoldenGame = (() => {
     engineer: {
       id: 'engineer',
       name: 'Secret Agent',
-      tagline: 'Third-octave bands. A professional job.',
+      tagline: 'Third-octave bands. The suspect has had training.',
       detail: '21 BANDS / +9 dB',
       bands: THIRD_OCTAVE_BANDS,
       range: [90, 11000],
@@ -56,7 +56,7 @@ const GoldenGame = (() => {
     golden: {
       id: 'golden',
       name: '00 Agent',
-      tagline: 'Any frequency. Boosts and cuts. No backup.',
+      tagline: 'Any frequency. Boosts and cuts. Q has gone home.',
       detail: 'CONTINUOUS / \u00b16 dB',
       bands: null,
       range: [60, 12000],
@@ -77,22 +77,22 @@ const GoldenGame = (() => {
     'De-Essers Are Forever', 'Live and Let Dither', 'The Man With the Golden Gain', 'The Spy Who Loved Mids',
     'Boomraker', 'For Your Ears Only', 'A Q to a Kill', 'The Living Decibels', 'Licence to Cut',
     'Tomorrow Never Dithers', 'The Width Is Not Enough', 'Dry Another Day', 'Quantum of Sibilance',
-    'High Shelf Fall', 'Spectral', 'No Time to Dither',
+    'High Shelf Fall', 'On Her Majesty’s Sound System', 'No Time to Dither', 'GoldenEQ', 'A View to a Fill',
   ];
 
   /** What M says on the radio after each guess. */
   const DEBRIEF = {
-    golden: ['Dead on, 00.', 'Pour yourself something.'],
-    sharp: ['Close enough for government work.', 'Carry on.'],
+    golden: ['Dead centre, 00.', 'Q wants to know how you did that without a gadget.'],
+    sharp: ['Close enough for government work.', 'We’ll round it up in the paperwork.'],
     close: ['Right building.', 'Wrong floor.'],
     warm: ['That was the car park, 00.', 'The suspect is inside.'],
-    off: ['M would like a word.', 'Drag the scope to hear where it was.'],
+    off: ['You shot the hi-hat, 00.', 'It was unarmed.'],
   };
 
   /** Q's lines when you ask for a gadget. */
   const Q_LINES = [
-    'Try the scanner, 00. And do try to bring it back in one piece.',
-    'Second gadget. Standard issue. Please stop losing them.',
+    'The scanner, 00. Halves the search, costs you a quarter. Do not point it at the mixing desk.',
+    'Second one. I’m billing your department, and I’m adding interest.',
   ];
 
   const GRADES = [
@@ -263,11 +263,11 @@ const GoldenGame = (() => {
   /** A letter for the whole game, from the share of the best total. */
   function rank(total, mode) {
     const share = total / maxScore(mode);
-    if (share >= 0.82) return { letter: 'S', title: 'Double-O Ears', status: 'COMPLETED', cheat: 'golden_mic' };
-    if (share >= 0.65) return { letter: 'A', title: 'Field Agent', status: 'COMPLETED', cheat: 'big_head' };
-    if (share >= 0.48) return { letter: 'B', title: 'Analyst', status: 'COMPLETED' };
-    if (share >= 0.3) return { letter: 'C', title: 'Trainee', status: 'INCOMPLETE' };
-    return { letter: 'D', title: 'Tea Duty', status: 'FAILED' };
+    if (share >= 0.82) return { letter: 'S', title: 'Double-O Ears', status: 'COMPLETED', unlocks: ['big_head', 'golden_mic'] };
+    if (share >= 0.65) return { letter: 'A', title: 'Licensed to EQ', status: 'COMPLETED', unlocks: ['big_head'] };
+    if (share >= 0.48) return { letter: 'B', title: 'Field Recordist', status: 'COMPLETED', unlocks: [] };
+    if (share >= 0.3) return { letter: 'C', title: 'Desk Monitor', status: 'INCOMPLETE', unlocks: [] };
+    return { letter: 'D', title: 'Tea Duty', status: 'FAILED', unlocks: [] };
   }
 
   /**
@@ -363,7 +363,7 @@ const GoldenGame = (() => {
   function shareText({ mode, total, results, day }) {
     const title = day ? `GOLDEN EARS · Daily #${dayNumber(day)}` : `GOLDEN EARS · ${mode.name}`;
     const bars = results.map((r) => BARS[Math.min(7, Math.floor(r.accuracy * 8))]).join('');
-    return `${title}\nMission report: ${total.toLocaleString('en-GB')} pts  ${bars}\nLicensed to EQ.`;
+    return `${title}\nMission report: ${total.toLocaleString('en-GB')} pts  ${bars}\nBurn after reading.`;
   }
 
   return {

@@ -29,11 +29,12 @@ const TAGLINES = ['LICENSED TO EQ', 'NOBODY MIXES IT BETTER', 'FOR YOUR EARS ONL
 const INTEL = [
   'Four tracks intercepted. One band in each is lying.',
   'The suspect favours bells. Q is not a fan.',
-  'Today’s mission is the same for every agent in the field.',
-  'Every sound you hear runs live through LUNA’s engine.',
+  'Blofeld has been boosting 2.5 kHz again. Even the cat has complained.',
+  'Moneypenny says the office monitors are "fine". They are not.',
   'Headphones recommended. Laptop speakers are a desk job.',
   'The flat mix is your alibi. The EQ is the crime scene.',
 ];
+const CHEAT_WORD = 'LUNA';
 const CLEARANCE_ORDER = ['D', 'C', 'B', 'A', 'S'];
 const CHEATS = { big_head: 'BIG HEAD', golden_mic: 'GOLDEN MIC' };
 
@@ -116,6 +117,7 @@ function openModal(id) {
 }
 function closeModal() {
   if (!openDialog) return;
+  helpType?.cancel();
   openDialog.hidden = true;
   openDialog = undefined;
   sfx.back();
@@ -200,7 +202,7 @@ barrel.onTitle = () => {
   maybePressStart();
 };
 function barrelLoop(now) {
-  if (app.screen !== 'boot') return;
+  if (app.screen !== 'boot' || barrel.done) return;
   requestAnimationFrame(barrelLoop);
   barrel.frame(now);
 }
@@ -219,6 +221,7 @@ function maybePressStart() {
   if (!app.engineReady || !app.titleShown) return;
   $('boot-load').hidden = true;
   $('press-start').hidden = false;
+  $('boot-licence').hidden = false;
   $('press-start').focus({ focusVisible: false });
 }
 
@@ -286,7 +289,7 @@ $('press-start').addEventListener('click', () => {
   renderHome();
   show('home');
   if (!app.settings.seenHelp) {
-    setTimeout(() => openModal('dialog-help'), 500);
+    setTimeout(showHelp, 500);
     app.settings.seenHelp = true;
     save('settings');
   }
@@ -307,6 +310,7 @@ function wireEngine() {
     requestAnimationFrame(tick);
     const playing = session.transport.playing.value === true;
     const target = playing ? level : 0;
+    if (!playing && shown < 0.001) return;
     shown += (target - shown) * (target > shown ? 0.6 : 0.15);
     // A console meter: eight steps, not a smooth bar.
     const stepped = Math.round(shown * 8) / 8;
@@ -338,7 +342,7 @@ function wireEngine() {
 
 // HQ ---------------------------------------------------------------------------------------
 function clearanceTitle(letter) {
-  return { S: 'DOUBLE-O EARS', A: 'FIELD AGENT', B: 'ANALYST', C: 'TRAINEE', D: 'TRAINEE' }[letter] ?? 'TRAINEE';
+  return { S: 'DOUBLE-O EARS', A: 'LICENSED TO EQ', B: 'FIELD RECORDIST', C: 'DESK MONITOR', D: 'TRAINEE' }[letter] ?? 'TRAINEE';
 }
 
 function renderModes() {
@@ -400,19 +404,19 @@ let tickerIndex = 0;
 let tickerType;
 function runTicker() {
   clearInterval(tickerTimer);
-  const next = () => {
-    if (app.screen !== 'home') return;
+  const next = (force) => {
+    if (!force && app.screen !== 'home') return;
     tickerType?.cancel();
     tickerType = Fx.typewriter($('hq-ticker'), INTEL[tickerIndex % INTEL.length], { cps: 60 });
     tickerIndex += 1;
   };
-  next();
-  tickerTimer = setInterval(next, 7000);
+  next(true);
+  tickerTimer = setInterval(() => next(false), 7000);
 }
 
 function renderHome() {
   const streak = G.dailyStreak(app.profile, G.dayKey());
-  $('hq-streak').textContent = streak ? `DAILY STREAK: ${streak} ${streak === 1 ? 'DAY' : 'DAYS'}` : 'NO ACTIVE STREAK';
+  $('hq-streak').textContent = `MEMORY CARD SLOT 1 · ${streak} ${streak === 1 ? 'DAY' : 'DAYS'} ON DUTY`;
   $('hq-clearance').textContent = `CLEARANCE: ${clearanceTitle(app.profile.clearance)}`;
   renderDaily();
   renderModes();
@@ -465,11 +469,38 @@ for (const id of Object.keys(CHEATS)) {
     save('settings');
   });
 }
-$('btn-help').addEventListener('click', () => {
+let helpType;
+function showHelp() {
+  helpType?.cancel();
   openModal('dialog-help');
-  Fx.typewriter($('help-type'), 'M: We have a mole in the mix, 00. One frequency has been tampered with. Find it. Quietly.', { cps: 55, onKey: () => sfx.key() });
-});
+  helpType = Fx.typewriter($('help-type'), 'M: We have a mole in the mix, 00. One frequency has been tampered with. Find it. Quietly.', { cps: 55, onKey: () => sfx.key() });
+}
+$('btn-help').addEventListener('click', showHelp);
 $('btn-qbranch').addEventListener('click', () => openModal('dialog-qbranch'));
+
+// The Spark offer: the user's own browser lands on uaudio.com with Spark Monthly in the basket.
+let sparkBusy = false;
+async function openSparkOffer() {
+  if (sparkBusy) return;
+  const link = L.offerLink();
+  if (link.error) {
+    toast(link.error);
+    return;
+  }
+  sparkBusy = true;
+  sfx.select();
+  try {
+    const how = await L.openOffer(app.luna, link.url);
+    toast(how === 'luna' ? 'Spark Monthly is in your basket at uaudio.com.' : 'Opening uaudio.com with Spark Monthly in the basket.');
+  } catch (e) {
+    console.warn(e);
+    toast('Couldn’t open your browser. Try again.');
+  } finally {
+    setTimeout(() => (sparkBusy = false), 1200);
+  }
+}
+$('btn-spark').addEventListener('click', openSparkOffer);
+$('btn-spark-results').addEventListener('click', openSparkOffer);
 $('btn-dossier').addEventListener('click', () => {
   renderDossier();
   openModal('dialog-dossier');
@@ -479,7 +510,7 @@ $('btn-daily-share').addEventListener('click', async () => {
   const day = dailyShown ?? G.dayKey();
   if (app.profile.daily[day] == null) return;
   const text = G.shareText({ mode: G.DAILY, total: app.profile.daily[day], results: (app.profile.dailyRuns[day] ?? []).map((accuracy) => ({ accuracy })), day });
-  toast((await Share.copy(text)) ? 'Report copied. Paste it anywhere.' : 'Couldn’t reach the clipboard.');
+  toast((await Share.copy(text)) ? 'Report filed to clipboard. Burn after pasting.' : 'Couldn’t reach the clipboard.');
 });
 
 const photoView = new Poly.Renderer($('agent-photo'), 48, 56, { background: '#2a2f3a' });
@@ -492,7 +523,7 @@ function renderDossier() {
   $('dossier-rounds').textContent = String(p.rounds);
   $('dossier-streak').textContent = String(p.bestStreak);
   const streak = G.dailyStreak(p, G.dayKey());
-  $('dossier-daily').textContent = `${streak} ${streak === 1 ? 'DAY' : 'DAYS'}`;
+  $('dossier-daily').textContent = String(streak);
   const strengths = G.regionStrengths(p);
   const bars = $('profile-bars');
   bars.replaceChildren();
@@ -517,7 +548,7 @@ function renderDossier() {
   } else $('profile-note').textContent = 'Insufficient field data. Play a mission.';
   const bests = $('dossier-bests');
   bests.replaceChildren();
-  for (const [name, value] of [...Object.values(G.MODES).map((m) => [m.name, p.best[m.id]]), ["Today's missions", p.best.daily]]) {
+  for (const [name, value] of [...Object.values(G.MODES).map((m) => [m.name, p.best[m.id]]), ["Today's mission", p.best.daily]]) {
     bests.append(
       Object.assign(document.createElement('span'), { className: 'ledger-k', textContent: name.toUpperCase() }),
       Object.assign(document.createElement('span'), { className: 'ledger-fill' }),
@@ -547,12 +578,37 @@ const writeAudible = L.latestOnly((on) => L.setAudible(app.rig, on));
 const writeFrequency = L.latestOnly((hz) => L.setFrequency(app.rig, hz));
 
 let radioType;
-function radio(from, text, { log = false } = {}) {
+function radio(from, text) {
   radioType?.cancel();
   $('radio-from').textContent = from;
-  $('radio').classList.toggle('is-log', log);
-  radioType = Fx.typewriter($('radio-text'), text, { cps: log ? 90 : 48, onKey: () => sfx.key() });
+  $('radio-log').hidden = true;
+  $('radio-text').hidden = false;
+  radioType = Fx.typewriter($('radio-text'), text, { cps: 48, onKey: () => sfx.key() });
   return radioType.done;
+}
+
+/** The mission log: a tally that appears a row at a time, like a console debrief. */
+function renderLog(rows, note) {
+  radioType?.cancel();
+  $('radio-from').textContent = 'LOG';
+  $('radio-text').hidden = true;
+  const dl = $('radio-log');
+  dl.replaceChildren();
+  rows.forEach(([k, v], i) => {
+    const total = i === rows.length - 1;
+    const dt = Object.assign(document.createElement('dt'), { textContent: k, className: total ? 'is-total' : '' });
+    const lead = Object.assign(document.createElement('span'), { className: 'leader' });
+    const dd = Object.assign(document.createElement('dd'), { textContent: v, className: total ? 'is-total' : '' });
+    for (const el of [dt, lead, dd]) el.style.setProperty('--d', `${i * 0.22}s`);
+    dl.append(dt, lead, dd);
+    setTimeout(() => app.screen === 'game' && sfx.tick(), i * 220);
+  });
+  if (note) {
+    const p = Object.assign(document.createElement('p'), { className: 'log-note', textContent: note });
+    p.style.setProperty('--d', `${rows.length * 0.22 + 0.3}s`);
+    dl.append(p);
+  }
+  dl.hidden = false;
 }
 
 function startGame(modeId) {
@@ -657,18 +713,25 @@ function showBriefing(g, i, round, song) {
     'OBJECTIVES:',
     '  a) Compare the FLAT mix with the EQ.',
     `  b) Locate the ${verb} (${round.gainDb > 0 ? '+' : '−'}${Math.abs(round.gainDb)} dB).`,
-    '  c) Report to M.',
+    '  c) Minimise civilian casualties. The hi-hats are innocent.',
     '',
-    'This folder will self-destruct, eventually.',
+    'Memorise, then destroy. Moneypenny has the shredder.',
   ].join('\n');
   briefType?.cancel();
   briefType = Fx.typewriter($('brief-type'), text, { cps: 70, onKey: () => sfx.key() });
-  $('briefing').classList.add('is-on');
+  const el = $('briefing');
+  el.classList.add('is-on');
+  el.setAttribute('aria-hidden', 'false');
+  document.querySelector('.deck').inert = true;
+  el.focus({ preventScroll: true });
   return briefType.done;
 }
 function hideBriefing() {
   briefType?.cancel();
-  $('briefing').classList.remove('is-on');
+  const el = $('briefing');
+  el.classList.remove('is-on');
+  el.setAttribute('aria-hidden', 'true');
+  document.querySelector('.deck').inert = false;
 }
 $('briefing').addEventListener('click', () => briefType?.cancel());
 
@@ -686,11 +749,9 @@ async function startRound(i) {
 
   field.reset();
   field.setState('locked');
-  $('radio').classList.remove('is-log');
   document.querySelector('.deck').classList.remove('is-reveal');
   $('timer-fill').style.transform = 'scaleX(1)';
   $('hud-round').textContent = String(i + 1).padStart(2, '0');
-  $('hud-codename').textContent = round.codename.toUpperCase();
   [...$('pips').children].forEach((li, n) => li.classList.toggle('is-current', n === i));
   $('np-title').textContent = song.title.toUpperCase();
   $('np-meta').textContent = `${song.genre} · ${song.bpm} BPM`.toUpperCase();
@@ -700,7 +761,7 @@ async function startRound(i) {
   $('ab').classList.remove('is-locked');
   $('deck-hint').innerHTML = '<kbd>B</kbd> FLICK';
   $('deck-hint').classList.remove('is-explore');
-  setPrompt(g.mode.cuts ? 'BOOST OR CUT?' : 'LOCATE THE BOOST', 'FLAT FIRST. THEN FLICK TO EQ.');
+  setPrompt(g.mode.cuts ? 'BOOST OR CUT?' : 'LOCATE THE BOOST', 'FLAT FIRST. THEN EQ.');
   document.querySelector('.scope-head').classList.remove('is-reveal');
   agent.setMood('listen');
 
@@ -710,19 +771,27 @@ async function startRound(i) {
   const current = () => app.game === g && g.index === i;
   g.loading = (async () => {
     try {
-      await writeAudible.settled();
+      await Promise.all([writeAudible.settled(), writeFrequency.settled()]);
       // Flat first: the EQ goes out of circuit before the move is set, so nothing leaks.
       await L.setAudible(app.rig, false);
       if (current()) await L.selectSong(app.rig, round.songId);
       if (current()) await L.setChallenge(app.rig, round);
       if (current()) await L.play(app.rig);
+      return true;
     } catch (e) {
-      engineError(e);
+      console.error(e);
+      return false;
     }
   })();
-  await Promise.all([g.loading, minCard]);
+  const [ok] = await Promise.all([g.loading, minCard]);
   if (!current()) return;
   hideBriefing();
+  if (!ok) {
+    // The engine didn't take the round. Scoring it would be a lie: back to HQ.
+    toast('LUNA didn’t take the mission. Back to HQ.');
+    await quitGame();
+    return;
+  }
   const begin = () => {
     if (!current() || g.phase !== 'loading') return;
     g.phase = 'listen';
@@ -731,7 +800,7 @@ async function startRound(i) {
     g.startedAt = performance.now();
     field.root.focus({ preventScroll: true });
     runTimer(g, i);
-    radio('M', i === 0 ? 'Flat first, 00. Flick to EQ when you’re ready. Then point.' : ['Same drill. Flat, then EQ.', 'Listen before you look.', 'Take your time. Not too much of it.', 'The bonus clock is running.'][i % 4]);
+    radio('M', i === 0 ? 'Flat first, 00. Flick to EQ when you’re ready. Then point.' : ['Same drill, 00. Alibi first, then the crime scene.', 'Listen before you look. Looking is for drummers.', 'Take your time. Not too much. It’s taxpayers’ money.', 'The bonus clock is running, and so is the suspect.'][i % 4]);
   };
   if (openDialog) g.deferred = begin;
   else begin();
@@ -813,8 +882,8 @@ function useHint() {
   field.setWindow(win);
   sfx.gadget();
   paintHint();
-  setPrompt('SCOPE NARROWED', `BETWEEN ${G.formatHz(win[0])} AND ${G.formatHz(win[1])}`);
-  radio('Q', G.Q_LINES[g.hints - 1] ?? G.Q_LINES[0]);
+  setPrompt('SCANNER ON', `${G.formatHz(win[0])} TO ${G.formatHz(win[1])}`);
+  radio('Q', `${G.Q_LINES[g.hints - 1] ?? G.Q_LINES[0]} Between ${G.formatHz(win[0])} and ${G.formatHz(win[1])}.`);
 }
 
 async function lockIn() {
@@ -831,9 +900,19 @@ async function lockIn() {
   g.results.push({ ...result, round });
   const before = g.total;
   g.total += result.total;
+  $('hud-score').textContent = Fx.format(g.total);
+  paintStreak(false);
 
   sfx.fire();
+  sfx.squeal();
   agent.setMood('fire');
+  stage.classList.remove('is-shake');
+  void stage.offsetWidth;
+  stage.classList.add('is-shake');
+  const cam = $('agent-game').parentElement;
+  cam.classList.remove('is-flash');
+  void cam.offsetWidth;
+  cam.classList.add('is-flash');
   if ($('ab').querySelector('[data-ab="eq"]').getAttribute('aria-checked') !== 'true') {
     paintAB(true);
     writeAudible(true).catch(engineError);
@@ -844,7 +923,7 @@ async function lockIn() {
   $('pips').children[g.index].dataset.grade = result.grade.id;
   $('pips').children[g.index].classList.remove('is-current');
   const [line1, line2] = G.DEBRIEF[result.grade.id];
-  setPrompt(result.grade.label.toUpperCase(), `${round.gainDb < 0 ? 'CUT' : 'BOOST'} AT ${G.formatHz(round.freq)} · YOU SAID ${G.formatHz(result.guess)}`);
+  setPrompt(`TARGET ${G.formatHz(round.freq)}`, `${round.gainDb < 0 ? 'CUT' : 'BOOST'} · YOUR CALL ${G.formatHz(result.guess)}`);
   document.querySelector('.scope-head').classList.add('is-reveal');
   app.profile = G.recordRound(app.profile, round, result);
   save('profile');
@@ -875,12 +954,12 @@ async function lockIn() {
   if (result.hintCost) rows.push(['Q BRANCH', `−${Fx.format(result.hintCost)}`]);
   if (result.multiplier > 1) rows.push(['STREAK', `×${result.multiplier.toFixed(1)}`]);
   rows.push(['ROUND', `+${Fx.format(result.total)}`]);
-  const log = `${rows.map(([k, v]) => `${k.padEnd(10, '.')}${v.padStart(8, '.')}`).join('\n')}\n\nDRAG THE SCOPE TO HEAR\nTHE EQ ANYWHERE.`;
-  radio('LOG', log, { log: true });
+  renderLog(rows, 'Drag the scope to hear the EQ anywhere.');
   const scoreEl = $('hud-score');
   scoreEl.classList.remove('bump');
   void scoreEl.offsetWidth;
   scoreEl.classList.add('bump');
+  scoreEl.textContent = Fx.format(before);
   Fx.countUp(scoreEl, before, g.total, { ms: 800, onStep: () => sfx.count() });
   paintStreak(result.hit);
   if (still()) {
@@ -920,9 +999,10 @@ async function next() {
 }
 
 async function quitGame() {
-  closeModal();
   const g = app.game;
   app.game = undefined;
+  closeModal();
+  radioType?.cancel();
   hideBriefing();
   if (g) {
     try {
@@ -939,7 +1019,7 @@ async function quitGame() {
 
 $('btn-play').addEventListener('click', togglePlay);
 async function togglePlay() {
-  if (!app.rig) return;
+  if (!app.rig || app.game?.phase === 'loading' || app.game?.phase === 'switching' || app.game?.phase === 'done') return;
   try {
     if (app.rig.session.transport.playing.value === true) await L.stop(app.rig);
     else await L.play(app.rig);
@@ -980,6 +1060,7 @@ $('btn-quit').addEventListener('click', () => {
 async function finishGame() {
   const g = app.game;
   g.phase = 'done';
+  radioType?.cancel();
   try {
     await L.stop(app.rig);
     await L.neutral(app.rig);
@@ -993,9 +1074,10 @@ async function finishGame() {
   app.profile = G.recordGame(app.profile, g.daily ? 'daily' : g.mode.id, g.total, g.daily, g.results.map((r) => r.accuracy));
   if (CLEARANCE_ORDER.indexOf(rank.letter) > CLEARANCE_ORDER.indexOf(app.profile.clearance)) app.profile.clearance = rank.letter;
   let newCheat;
-  if (rank.cheat && !app.profile.cheats[rank.cheat]) {
-    app.profile.cheats = { ...app.profile.cheats, [rank.cheat]: true };
-    newCheat = rank.cheat;
+  for (const id of rank.unlocks ?? []) {
+    if (app.profile.cheats[id]) continue;
+    app.profile.cheats = { ...app.profile.cheats, [id]: true };
+    newCheat ??= id;
   }
   await save('profile');
   renderResults(g, previousBest, newCheat);
@@ -1006,6 +1088,7 @@ function renderResults(g, previousBest, newCheat) {
   const rank = g.rank;
   $('results-status').textContent = rank.status;
   $('results-title').classList.toggle('is-failed', rank.status === 'FAILED');
+  $('results-title').classList.toggle('is-incomplete', rank.status === 'INCOMPLETE');
   $('results-eyebrow').textContent = `${g.daily ? `TODAY'S MISSION #${G.dayNumber(g.daily)}` : g.mode.name.toUpperCase()} · ${g.rounds.length} ROUNDS`;
   $('results-total').textContent = '0';
   $('results-rank-title').textContent = rank.title.toUpperCase();
@@ -1031,11 +1114,13 @@ function renderResults(g, previousBest, newCheat) {
   rows.forEach(([k, v], i) => {
     const dt = document.createElement('dt');
     const dd = document.createElement('dd');
+    const lead = Object.assign(document.createElement('span'), { className: 'leader' });
     dt.textContent = k;
     dd.textContent = v;
     dt.style.setProperty('--d', `${0.4 + i * 0.35}s`);
+    lead.style.setProperty('--d', `${0.45 + i * 0.35}s`);
     dd.style.setProperty('--d', `${0.55 + i * 0.35}s`);
-    dl.append(dt, dd);
+    dl.append(dt, lead, dd);
   });
   rows.forEach((_, i) => setTimeout(() => app.screen === 'results' && sfx.tick(), 400 + i * 350));
 
@@ -1047,7 +1132,8 @@ function renderResults(g, previousBest, newCheat) {
     li.style.setProperty('--d', `${2.6 + i * 0.12}s`);
     const tu = G.toUnit(r.round.freq) * 100;
     const gu = G.toUnit(r.guess) * 100;
-    li.innerHTML = `<span class="rr-n">${String(i + 1).padStart(2, '0')}</span><span class="rr-axis" title=""><span class="rr-truth${r.round.gainDb < 0 ? ' is-cut' : ''}" style="left:${tu}%"></span><span class="rr-guess" style="left:${gu}%"></span></span><span class="rr-grade" data-grade="${r.grade.id}">${r.grade.label.toUpperCase()}</span>`;
+    const miss = !r.hit ? `<span class="rr-miss" style="left:${Math.min(tu, gu)}%;width:${Math.abs(tu - gu)}%"></span>` : '';
+    li.innerHTML = `<span class="rr-n">${String(i + 1).padStart(2, '0')}</span><span class="rr-axis" title="">${miss}<span class="rr-truth${r.round.gainDb < 0 ? ' is-cut' : ''}" style="left:${tu}%"></span><span class="rr-guess" style="left:${gu}%"></span></span><span class="rr-grade" data-grade="${r.grade.id}">${r.grade.label.toUpperCase()}</span>`;
     li.querySelector('.rr-axis').title = `${r.round.codename}: answer ${G.formatHz(r.round.freq)}, you said ${G.formatHz(r.guess)}`;
     list.append(li);
   });
@@ -1064,7 +1150,7 @@ function renderResults(g, previousBest, newCheat) {
       const v = $('agent-results').getBoundingClientRect();
       const s = Number(document.documentElement.style.getPropertyValue('--stage-scale')) || 1;
       const st = stage.getBoundingClientRect();
-      sparks.burst((v.left - st.left) / s + 190, (v.top - st.top) / s + 120, { count: rank.letter === 'S' ? 200 : 110, power: 1.4 });
+      sparks.burst((v.left + v.width / 2 - st.left) / s, (v.top + v.height * 0.3 - st.top) / s, { count: rank.letter === 'S' ? 200 : 110, power: 1.4 });
     }
   }, 400 + rows.length * 350);
 }
@@ -1078,11 +1164,11 @@ $('btn-home').addEventListener('click', () => {
 $('btn-share').addEventListener('click', async () => {
   const g = app.game;
   const text = G.shareText({ mode: g.mode, total: g.total, results: g.results, day: g.daily });
-  toast((await Share.copy(text)) ? 'Report copied. Paste it anywhere.' : 'Couldn’t reach the clipboard.');
+  toast((await Share.copy(text)) ? 'Report filed to clipboard. Burn after pasting.' : 'Couldn’t reach the clipboard.');
 });
 $('btn-card').addEventListener('click', async () => {
   const g = app.game;
-  const blob = await Share.card({ mode: g.mode, total: g.total, rank: g.rank, results: g.results, rounds: g.rounds, day: g.daily });
+  const blob = await Share.card({ mode: g.mode, total: g.total, rank: g.rank, results: g.results, rounds: g.rounds, day: g.daily, agent: $('agent-results') });
   Share.download(blob, `golden-ears-${g.daily ?? g.mode.id}.png`);
   toast('Card saved.');
 });
@@ -1103,7 +1189,8 @@ document.addEventListener('keydown', (e) => {
   }
   if (openDialog) return;
   if (app.screen === 'boot') {
-    if (e.key === 'Enter' || e.key === ' ') {
+    const onBtn = document.activeElement?.tagName === 'BUTTON' && document.activeElement !== $('press-start');
+    if (!onBtn && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       if (!$('press-start').hidden) $('press-start').click();
       else barrel.finish();
@@ -1112,8 +1199,9 @@ document.addEventListener('keydown', (e) => {
   }
   if (app.screen !== 'game' || !app.game || e.metaKey || e.ctrlKey || e.altKey) return;
   const onButton = document.activeElement?.tagName === 'BUTTON';
-  if (app.game.phase === 'loading' && e.key === 'Enter') {
-    briefType?.cancel();
+  if (app.game.phase === 'loading' || app.game.phase === 'switching') {
+    e.preventDefault();
+    if (e.key === 'Enter') briefType?.cancel();
     return;
   }
   if (e.key === ' ') {
@@ -1129,6 +1217,22 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (!e.repeat) $('btn-lock').click();
   }
+});
+
+// Type the word on the title or in HQ and Big Head is yours. Every 1997 game had one.
+let typed = '';
+document.addEventListener('keydown', (e) => {
+  if (openDialog || (app.screen !== 'home' && app.screen !== 'boot') || e.key.length !== 1) return;
+  typed = (typed + e.key.toUpperCase()).slice(-CHEAT_WORD.length);
+  if (typed !== CHEAT_WORD || app.profile.cheats?.big_head) return;
+  app.profile.cheats = { ...app.profile.cheats, big_head: true };
+  app.settings.cheats.big_head = true;
+  applyCheats();
+  paintQBranch();
+  save('profile');
+  save('settings');
+  sfx.gadget();
+  toast('CHEAT ACTIVATED: BIG HEAD');
 });
 
 document.addEventListener('visibilitychange', () => {

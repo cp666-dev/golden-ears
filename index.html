@@ -34,6 +34,7 @@
           <span class="memcard-bar" aria-hidden="true"><i id="boot-fill"></i></span>
         </div>
         <button class="press-start" id="press-start" hidden>PRESS START</button>
+        <p class="boot-licence" id="boot-licence" hidden>© 1997 CP · LUNA ENGINE © UNIVERSAL AUDIO · PRESS START</p>
         <div class="boot-error" id="boot-error" hidden>
           <p class="boot-error-title">THE ENGINE DIDN’T START</p>
           <p class="boot-error-text" id="boot-error-text"></p>
@@ -83,13 +84,14 @@
           <button class="menu-item" id="btn-dossier" data-aim="0.75"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">DOSSIER</span><span class="mi-meta" id="dossier-meta">YOUR EARS ON FILE</span></button>
           <button class="menu-item" id="btn-qbranch" data-aim="0.7"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">Q BRANCH</span><span class="mi-meta" id="qbranch-meta">GADGETS &amp; CHEATS</span></button>
           <button class="menu-item" id="btn-help" data-aim="0.65"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">BRIEFING</span><span class="mi-meta">HOW TO PLAY</span></button>
+          <button class="menu-item menu-item-spark" id="btn-spark" data-aim="0.6"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">WANT TO IMPROVE YOUR EAR?</span><span class="mi-meta">SUBSCRIBE TO SPARK · UA STORE ↗</span></button>
         </nav>
       </div>
 
       <footer class="hq-foot">
         <span>© 1997–2026 CP · RUNS ON THE LUNA ENGINE</span>
         <span class="memcard memcard-mini" id="memcard" aria-live="polite"><span class="memcard-icon" aria-hidden="true"><i></i><i></i><i></i></span><span id="memcard-text">DOSSIER SAVED</span></span>
-        <span id="hq-streak">NO ACTIVE STREAK</span>
+        <span id="hq-streak">MEMORY CARD SLOT 1 · 0 DAYS ON DUTY</span>
       </footer>
     </section>
 
@@ -123,6 +125,7 @@
           <div class="radio" id="radio" aria-live="polite">
             <span class="radio-from" id="radio-from">M</span>
             <pre class="radio-text" id="radio-text"></pre>
+            <dl class="radio-log" id="radio-log" hidden></dl>
           </div>
         </aside>
 
@@ -130,7 +133,6 @@
           <div class="scope-head">
             <span class="scope-title" id="prompt-main">LOCATE THE BOOST</span>
             <span class="scope-sub" id="prompt-sub">FLAT FIRST. THEN FLICK TO EQ.</span>
-            <span class="scope-codename" id="hud-codename">THUNDERBASS</span>
             <div class="field-timer" id="field-timer" aria-hidden="true"><span class="timer-k">BONUS</span><span class="timer-bar"><i id="timer-fill"></i></span><span class="timer-v" id="timer-label">+150</span></div>
           </div>
           <div class="field" id="field" tabindex="0" role="slider" aria-label="Your guess" aria-valuemin="20" aria-valuemax="20000" aria-valuetext="No guess yet">
@@ -195,12 +197,14 @@
           </div>
           <p class="status-cheat" id="results-cheat" hidden>CHEAT UNLOCKED: <b id="results-cheat-name">BIG HEAD</b></p>
           <p class="status-best" id="results-best" hidden>NEW PERSONAL BEST</p>
+          <p class="status-legend" aria-hidden="true"><i class="lg-truth"></i>TARGET <i class="lg-guess"></i>YOUR CALL</p>
           <ol class="status-rounds" id="rounds"></ol>
           <nav class="status-actions">
             <button class="menu-item" id="btn-again"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">RETRY MISSION</span></button>
             <button class="menu-item" id="btn-share"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">COPY REPORT</span></button>
             <button class="menu-item" id="btn-card"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">SAVE CARD</span></button>
             <button class="menu-item" id="btn-home"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">RETURN TO HQ</span></button>
+            <button class="menu-item menu-item-spark" id="btn-spark-results"><span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name">WANT TO IMPROVE YOUR EAR?</span><span class="mi-meta">SUBSCRIBE TO SPARK ↗</span></button>
           </nav>
         </div>
       </div>
@@ -232,12 +236,12 @@
         <span class="stamp stamp-corner">EYES ONLY</span>
         <button class="folder-close" data-close aria-label="Close">✕</button>
         <div class="dossier-head">
-          <div class="photo"><canvas id="agent-photo" class="pixels" width="96" height="112" aria-hidden="true"></canvas><span class="photo-clip" aria-hidden="true"></span></div>
+          <div class="photo"><canvas id="agent-photo" class="pixels" width="96" height="112" aria-hidden="true"></canvas></div>
           <div class="dossier-id">
             <h2 class="folder-title" id="dossier-title">Agent 00dB</h2>
             <p class="folder-line">CLEARANCE: <b id="dossier-clearance">TRAINEE</b></p>
             <p class="folder-line">MISSIONS: <b id="dossier-games">0</b> · ROUNDS: <b id="dossier-rounds">0</b> · BEST STREAK: <b id="dossier-streak">0</b></p>
-            <p class="folder-line">DAILY STREAK: <b id="dossier-daily">0 DAYS</b></p>
+            <p class="folder-line">DAYS ON DUTY: <b id="dossier-daily">0</b></p>
           </div>
         </div>
         <h3 class="folder-h">HEARING, BY REGION</h3>
@@ -256,7 +260,7 @@
         <p class="folder-line">Standard issue, and a few things we don’t talk about upstairs.</p>
         <ul class="q-list">
           <li class="q-item"><span class="q-name">SOUND EFFECTS</span><span class="q-desc">Menu blips, stamps, the lot. The music is never affected.</span><button class="toggle" id="btn-sound" aria-pressed="true">ON</button></li>
-          <li class="q-item" id="q-bighead"><span class="q-name">BIG HEAD MODE</span><span class="q-desc">Unlock: rank Field Agent or better.</span><button class="toggle" id="btn-cheat-bighead" aria-pressed="false" disabled>LOCKED</button></li>
+          <li class="q-item" id="q-bighead"><span class="q-name">BIG HEAD MODE</span><span class="q-desc">Unlock: rank Licensed to EQ or better. Or know the word.</span><button class="toggle" id="btn-cheat-bighead" aria-pressed="false" disabled>LOCKED</button></li>
           <li class="q-item" id="q-goldenmic"><span class="q-name">GOLDEN MIC</span><span class="q-desc">Unlock: rank Double-O Ears.</span><button class="toggle" id="btn-cheat-goldenmic" aria-pressed="false" disabled>LOCKED</button></li>
         </ul>
         <div class="folder-foot"><span>Do try to bring the gadgets back in one piece.</span><button class="key key-wide" data-close>DISMISSED</button></div>
@@ -275,7 +279,7 @@
       </div>
     </div>
 
-    <div class="briefing" id="briefing" aria-hidden="true">
+    <div class="briefing" id="briefing" role="dialog" aria-label="Mission briefing" aria-hidden="true" tabindex="-1">
       <div class="folder folder-brief">
         <span class="folder-tab" id="brief-tab">MISSION 01</span>
         <span class="stamp stamp-corner stamp-slam" id="brief-stamp">TOP SECRET</span>
@@ -286,7 +290,7 @@
           </div>
           <pre class="folder-type brief-type" id="brief-type"></pre>
         </div>
-        <span class="brief-skip">PRESS ENTER TO SKIP</span>
+        <span class="brief-skip">PRESS <kbd>ENTER</kbd> TO SKIP</span>
       </div>
     </div>
 

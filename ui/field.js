@@ -111,6 +111,9 @@ const Field = (() => {
         el.style.left = `${Math.round(this.xOf(r.lo) + 6)}px`;
         this.regionsEl.append(el);
         this.regionEls.set(r.id, el);
+        // A label wider than its band is hidden rather than crammed against the next one.
+        const width = this.xOf(r.hi) - this.xOf(r.lo);
+        if (el.offsetWidth + 12 > width) el.style.visibility = 'hidden';
       }
     }
 
