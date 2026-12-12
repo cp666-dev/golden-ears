@@ -496,16 +496,16 @@ async function openSparkOffer() {
   $('spark-url').textContent = link.url;
   let how = 'none';
   try {
-    // Inside LUNA this is a no-op on 3.1.3 (open_url answers and opens nothing; window.open and
-    // links are refused by the web view), but it costs nothing and will work when LUNA fixes it.
     how = await L.openOffer(app.luna, link.url);
   } catch (e) {
     console.warn(e);
   }
+  // LUNA's open_url says nothing about whether the browser took the link (a stray browser
+  // instance can swallow it), so the folder keeps the link and a Copy Link key as the fallback.
   const inLuna = how === 'luna';
   $('spark-link').hidden = inLuna;
   $('spark-text').textContent = inLuna
-    ? 'Spark Monthly, in your basket at uaudio.com. LUNA can’t open your browser from in here, so copy the link and paste it into Chrome.'
+    ? 'Your browser is opening uaudio.com with Spark Monthly in the basket. If it hasn’t appeared, copy the link and paste it in.'
     : 'uaudio.com is opening in a new tab with Spark Monthly in the basket. If your browser blocked it, use the link below.';
   openModal('dialog-spark');
   $('spark-copy').focus({ focusVisible: false });
