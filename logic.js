@@ -7,7 +7,16 @@ const AddOnLogic = (() => {
   const OWN_SESSION = '9e1f4c2ab7d84f0c8a6b3d5e7f9a1c2b';
   const SESSION_NAME = 'Golden Ears';
   const TRACK_PREFIX = 'Golden Ears · ';
-  const EQ_ID = 'uaudio_qi_eq';
+  /**
+   * The EQ that hides the move. The web engine has Qi EQ on its own; desktop LUNA has it only
+   * as LUNA Channel's Equalizer module, with the same controls under an `eq_` prefix. The
+   * first one the catalog has wins.
+   */
+  const EQS = [
+    { id: 'uaudio_qi_eq', prefix: '', module: null },
+    { id: 'uaudio_luna_channel', prefix: 'eq_', module: { slot: 'slot_1', power: 'slot_1_power', name: 'Equalizer' } },
+  ];
+  const EQ_ID = EQS[0].id;
   const BAND = 'b4';
   const BELL = 0;
   /** Session tempo the clips are laid out at; the game's session never changes it. */
@@ -41,7 +50,21 @@ const AddOnLogic = (() => {
    * Make sure every song has its track and clip and the master has its EQ. Safe to run on a
    * session that already has some or all of it. `loadBytes(song)` resolves to a File or Blob.
    */
-  async function buildRig(session, songs, loadBytes, onProgress = () => {}) {
+  /** Which EQ this engine can load: the first of EQS the catalog lists, else Qi EQ. */
+  function pickEq(plugins) {
+    const ids = new Set((plugins?.items ?? []).map((p) => p.id));
+    return EQS.find((e) => ids.has(e.id)) ?? EQS[0];
+  }
+
+  /** Step a discrete control to the choice with this label, as LUNA Channel's slots take. */
+  async function stepTo(control, label) {
+    const steps = control.displayValues?.value ?? [];
+    const at = steps.indexOf(label);
+    if (at < 0) throw new Error(`${control.id} has no "${label}" (${steps.join(', ')})`);
+    await control.normalized.set(steps.length > 1 ? at / (steps.length - 1) : 0);
+  }
+
+  async function buildRig(session, songs, loadBytes, onProgress = () => {}, plugins) {
     const tracks = new Map();
     const lengths = new Map();
     let done = 0;
@@ -72,10 +95,18 @@ const AddOnLogic = (() => {
 
     const master = session.master;
     await master.loadStrip();
-    let slot = master.loadedEffects.find((e) => e.pluginId.value === EQ_ID);
-    if (!slot) slot = await master.insert(EQ_ID);
+    const eq = pickEq(plugins);
+    let slot = master.loadedEffects.find((e) => e.pluginId.value === eq.id);
+    if (!slot) slot = await master.insert(eq.id);
     await slot.controls.load();
-    const rig = { session, tracks, lengths, slot, songId: undefined, audible: true };
+    const rig = { session, tracks, lengths, slot, eq, songId: undefined, audible: true };
+    if (eq.module) {
+      // LUNA Channel: the Equalizer module goes in the first slot, powered, and nothing else.
+      const slotCtl = param(rig, eq.module.slot);
+      if (slotCtl.display.value !== eq.module.name) await stepTo(slotCtl, eq.module.name);
+      const power = param(rig, eq.module.power);
+      if (power.on === false) await power.real.set(true);
+    }
     await neutral(rig);
     step('EQ');
     return rig;
@@ -83,17 +114,19 @@ const AddOnLogic = (() => {
 
   function param(rig, id) {
     const c = rig.slot.params.find((p) => p.id === id);
-    if (!c) throw new Error(`Qi EQ has no ${id} control`);
+    if (!c) throw new Error(`${rig.eq?.id ?? EQ_ID} has no ${id} control`);
     return c;
   }
 
-  const band = (rig, part) => param(rig, `${BAND}_${part}`);
+  /** A band control: `b4_freq` on Qi EQ, `eq_b4_freq` inside LUNA Channel. */
+  const bandId = (rig, b, part) => `${rig.eq?.prefix ?? ''}b${b}_${part}`;
+  const band = (rig, part) => param(rig, bandId(rig, 4, part));
 
   /** Only band 4 in use, flat, and the EQ in circuit. */
   async function neutral(rig) {
     await rig.session.transaction('Golden Ears: reset EQ', async () => {
       for (let b = 1; b <= 8; b++) {
-        const on = rig.slot.params.find((p) => p.id === `b${b}_on`);
+        const on = rig.slot.params.find((p) => p.id === bandId(rig, b, 'on'));
         if (on && on.on !== (b === 4)) await on.real.set(b === 4);
       }
       await band(rig, 'type').real.set(BELL);
@@ -248,6 +281,8 @@ const AddOnLogic = (() => {
     SESSION_NAME,
     TRACK_PREFIX,
     EQ_ID,
+    EQS,
+    pickEq,
     BPM,
     LEVEL_MATCH,
     ticksForSeconds,

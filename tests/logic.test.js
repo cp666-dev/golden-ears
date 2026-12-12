@@ -12,31 +12,45 @@ const SONGS = [
 ];
 const wav = (name) => new File([new Uint8Array(64)], name);
 
-/** The mock's plugins carry two controls; give its Qi EQ the ones the game drives, as LUNA's has. */
-function addQiControls(engine, slotPath) {
+/**
+ * The mock's plugins carry two controls; give the EQ the ones the game drives, as LUNA's has.
+ * `prefix` is '' for Qi EQ and 'eq_' for the module inside LUNA Channel, which also gets the
+ * channel's slot controls.
+ */
+function addEqControls(engine, slotPath, prefix = '') {
   const base = `${slotPath}/controls`;
   const template = Object.fromEntries(engine.propertyNames(`${base}/input`).map((n) => [n, engine.value(`${base}/input`, n)]));
   const ids = ['output', 'power'];
-  for (let b = 1; b <= 8; b++) for (const part of ['on', 'type', 'freq', 'gain', 'q']) ids.push(`b${b}_${part}`);
+  for (let b = 1; b <= 8; b++) for (const part of ['on', 'type', 'freq', 'gain', 'q']) ids.push(`${prefix}b${b}_${part}`);
   for (const id of ids) {
     const isSwitch = id.endsWith('_on') || id === 'power';
     engine.addNode(`${base}/${id}`, {
-      properties: { ...template, uid: `ctl_${id}`, name: id, real_value: isSwitch ? id === 'b1_on' : 0, ...(isSwitch ? { control_type: 'switch', discrete: true, num_steps: 2 } : {}) },
+      properties: { ...template, uid: `ctl_${id}`, name: id, real_value: isSwitch ? id === `${prefix}b1_on` : 0, ...(isSwitch ? { control_type: 'switch', discrete: true, num_steps: 2 } : {}) },
     });
+  }
+  if (prefix) {
+    const modules = ['Empty', 'Gate', 'Equalizer', 'Compressor', 'De-Esser', 'Enhancer', 'Reverb'];
+    engine.addNode(`${base}/slot_1`, { properties: { ...template, uid: 'ctl_slot_1', name: 'Slot 1', real_value: 0, normalized_value: 0, string_value: 'Empty', discrete: true, num_steps: modules.length, string_values: modules } });
+    engine.addNode(`${base}/slot_1_power`, { properties: { ...template, uid: 'ctl_slot_1_power', name: 'Slot 1 Power', control_type: 'switch', discrete: true, num_steps: 2, real_value: false } });
   }
 }
 
-async function connected({ withRig = true } = {}) {
+const CHANNEL_ID = 'uaudio_luna_channel';
+
+/** A mock LUNA with Qi EQ (the web), or with only LUNA Channel (the desktop). */
+async function connected({ withRig = true, desktop = false } = {}) {
   const engine = new Luna.MockEngine();
   engine.addSession('abc', { name: 'Demo', tracks: [] });
-  engine.addPlugin(logic.EQ_ID, { name: 'Qi EQ' });
+  const eqId = desktop ? CHANNEL_ID : logic.EQ_ID;
+  engine.addPlugin(eqId, { name: desktop ? 'LUNA Channel' : 'Qi EQ' });
   await engine.settled();
   const luna = await Luna.connect({ port_: engine.port() });
+  await luna.plugins.load();
   const session = await luna.session();
   if (withRig) {
     await session.master.loadStrip();
-    const slot = await session.master.insert(logic.EQ_ID);
-    addQiControls(engine, slot.path);
+    const slot = await session.master.insert(eqId);
+    addEqControls(engine, slot.path, desktop ? 'eq_' : '');
     await engine.settled();
     await slot.controls.reload?.();
     await slot.controls.load();
@@ -44,18 +58,19 @@ async function connected({ withRig = true } = {}) {
   return { engine, luna, session };
 }
 
-async function rigged() {
-  const ctx = await connected();
+async function rigged(options = {}) {
+  const ctx = await connected(options);
   const loads = [];
   const rig = await logic.buildRig(ctx.session, SONGS, async (song) => {
     loads.push(song.id);
     return wav(`${song.id}.wav`);
-  });
+  }, undefined, ctx.luna.plugins);
   await ctx.engine.settled();
   return { ...ctx, rig, loads };
 }
 
-const ctl = (rig, id) => rig.slot.params.find((p) => p.id === id);
+const ctl = (rig, id) => rig.slot.params.find((p) => p.id === `${rig.eq.prefix}${id}`);
+const plain = (rig, id) => rig.slot.params.find((p) => p.id === id);
 
 describe('own session', () => {
   it('makes the game a session of its own once, then reopens it', async () => {
@@ -99,6 +114,28 @@ describe('rig', () => {
     expect(session.visibleTracks).toHaveLength(2);
     expect(session.master.loadedEffects.filter((e) => e.pluginId.value === logic.EQ_ID)).toHaveLength(1);
     expect(rig.tracks.size).toBe(2);
+  });
+
+  it('picks Qi EQ on the web and LUNA Channel on the desktop', async () => {
+    const web = await connected({ withRig: false });
+    expect(logic.pickEq(web.luna.plugins).id).toBe(logic.EQ_ID);
+    const desk = await connected({ withRig: false, desktop: true });
+    expect(logic.pickEq(desk.luna.plugins).id).toBe(CHANNEL_ID);
+    expect(logic.pickEq(undefined).id).toBe(logic.EQ_ID);
+  });
+
+  it('on the desktop, loads the Equalizer into LUNA Channel’s first slot and drives its eq_ bands', async () => {
+    const { rig, session, engine } = await rigged({ desktop: true });
+    expect(rig.eq.id).toBe(CHANNEL_ID);
+    expect(session.master.loadedEffects.map((e) => e.pluginId.value)).toEqual([CHANNEL_ID]);
+    // The mock doesn't turn a normalized step back into its label; check the step itself.
+    expect(plain(rig, 'slot_1').normalized.value).toBeCloseTo(2 / 6);
+    expect(plain(rig, 'slot_1_power').on).toBe(true);
+    await logic.setChallenge(rig, { freq: 1250, gainDb: 9, q: 2 });
+    await engine.settled();
+    expect(plain(rig, 'eq_b4_freq').real.value).toBe(1250);
+    expect(plain(rig, 'eq_b4_on').on).toBe(true);
+    expect(plain(rig, 'eq_b1_on').on).toBe(false);
   });
 
   it('leaves only band 4 on, flat, with the EQ in circuit', async () => {
@@ -150,11 +187,11 @@ describe('rounds', () => {
     expect(ctl(rig, 'b4_freq').real.value).toBe(2500);
     expect(ctl(rig, 'b4_gain').real.value).toBe(9);
     expect(ctl(rig, 'b4_q').real.value).toBe(2);
-    expect(ctl(rig, 'output').real.value).toBeCloseTo(-9 * logic.LEVEL_MATCH);
+    expect(plain(rig, 'output').real.value).toBeCloseTo(-9 * logic.LEVEL_MATCH);
     expect(engine.transactions.slice(before)).toEqual(['begin', 'commit']);
     await logic.setChallenge(rig, { freq: 300, gainDb: -6, q: 2.5 });
     await engine.settled();
-    expect(ctl(rig, 'output').real.value).toBe(0);
+    expect(plain(rig, 'output').real.value).toBe(0);
   });
 
   it('switches between flat and EQ by bypassing the plugin', async () => {

@@ -255,9 +255,10 @@ async function boot() {
     app.songs = (await res.json()).map((s) => ({ ...s, file: s.file.includes('/') ? s.file : `audio/${s.file}` }));
     bootStatus('OPENING THE SAFE HOUSE', 0.2);
     const session = await L.ownSession(app.luna);
+    await app.luna.plugins.load();
     app.rig = await L.buildRig(session, app.songs, loadBytes, (p, label) => {
-      bootStatus(label === 'EQ' ? 'ARMING THE QI EQ' : `LOADING ${label.toUpperCase()}`, 0.2 + p * 0.75);
-    });
+      bootStatus(label === 'EQ' ? 'ARMING THE EQ' : `LOADING ${label.toUpperCase()}`, 0.2 + p * 0.75);
+    }, app.luna.plugins);
     await loadSaved();
     wireEngine();
     bootStatus('READY', 1);
