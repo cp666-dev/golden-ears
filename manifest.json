@@ -1,0 +1,26 @@
+{
+    "package_name": "Golden Ears",
+    "id": "com.cp.golden_ears",
+    "title": "Golden Ears",
+    "version": "0.1.0",
+    "manufacturer": "CP",
+    "description": "An ear-training game: LUNA's engine hides an EQ boost in a real mix, and you find the frequency by ear.",
+    "categories": [
+        "Education",
+        "Mixing & Mastering"
+    ],
+    "sdk_version": "3.1.3.93",
+    "min_luna_version": "3.1.2",
+    "engines": [
+        "luna"
+    ],
+    "html": "index.html",
+    "target": "app",
+    "targets": [
+        "app",
+        "wasm"
+    ],
+    "unload_on_close": true,
+    "icon": "icon.png",
+    "screenshot": "screenshot.png"
+}

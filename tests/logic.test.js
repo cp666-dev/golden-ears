@@ -1,0 +1,172 @@
+// Engine logic against Luna.MockEngine: no LUNA needed.
+import { describe, expect, it } from 'vitest';
+import { Luna } from '@uaudio/luna-builder-sdk';
+
+globalThis.Luna = Luna; // logic.js is a classic script that reads the Luna global
+await import('../logic.js');
+const logic = globalThis.AddOnLogic;
+
+const SONGS = [
+  { id: 'one', title: 'One', file: 'audio/one.wav' },
+  { id: 'two', title: 'Two', file: 'audio/two.wav' },
+];
+const wav = (name) => new File([new Uint8Array(64)], name);
+
+/** The mock's plugins carry two controls; give its Qi EQ the ones the game drives, as LUNA's has. */
+function addQiControls(engine, slotPath) {
+  const base = `${slotPath}/controls`;
+  const template = Object.fromEntries(engine.propertyNames(`${base}/input`).map((n) => [n, engine.value(`${base}/input`, n)]));
+  const ids = ['output', 'power'];
+  for (let b = 1; b <= 8; b++) for (const part of ['on', 'type', 'freq', 'gain', 'q']) ids.push(`b${b}_${part}`);
+  for (const id of ids) {
+    const isSwitch = id.endsWith('_on') || id === 'power';
+    engine.addNode(`${base}/${id}`, {
+      properties: { ...template, uid: `ctl_${id}`, name: id, real_value: isSwitch ? id === 'b1_on' : 0, ...(isSwitch ? { control_type: 'switch', discrete: true, num_steps: 2 } : {}) },
+    });
+  }
+}
+
+async function connected({ withRig = true } = {}) {
+  const engine = new Luna.MockEngine();
+  engine.addSession('abc', { name: 'Demo', tracks: [] });
+  engine.addPlugin(logic.EQ_ID, { name: 'Qi EQ' });
+  await engine.settled();
+  const luna = await Luna.connect({ port_: engine.port() });
+  const session = await luna.session();
+  if (withRig) {
+    await session.master.loadStrip();
+    const slot = await session.master.insert(logic.EQ_ID);
+    addQiControls(engine, slot.path);
+    await engine.settled();
+    await slot.controls.reload?.();
+    await slot.controls.load();
+  }
+  return { engine, luna, session };
+}
+
+async function rigged() {
+  const ctx = await connected();
+  const loads = [];
+  const rig = await logic.buildRig(ctx.session, SONGS, async (song) => {
+    loads.push(song.id);
+    return wav(`${song.id}.wav`);
+  });
+  await ctx.engine.settled();
+  return { ...ctx, rig, loads };
+}
+
+const ctl = (rig, id) => rig.slot.params.find((p) => p.id === id);
+
+describe('own session', () => {
+  it('makes the game a session of its own once, then reopens it', async () => {
+    const engine = new Luna.MockEngine();
+    engine.addSession('abc', { name: 'Someone else', tracks: ['Vocal'] });
+    await engine.settled();
+    const luna = await Luna.connect({ port_: engine.port() });
+    const first = await logic.ownSession(luna);
+    expect(first.name.value).toBe(logic.SESSION_NAME);
+    expect(first.sessionPackageUid.value).toBe(logic.OWN_SESSION);
+    const rows = (await luna.workspace.query()).filter((r) => r.uid === logic.OWN_SESSION);
+    expect(rows).toHaveLength(1);
+    const again = await logic.ownSession(luna);
+    expect(again.id).toBe(first.id);
+    expect((await luna.workspace.query()).filter((r) => r.uid === logic.OWN_SESSION)).toHaveLength(1);
+  });
+});
+
+describe('rig', () => {
+  it('gives every song a named track with one clip, and loads each file once', async () => {
+    const { session, rig, loads } = await rigged();
+    expect(loads).toEqual(['one', 'two']);
+    expect(session.visibleTracks.map((t) => t.name.value)).toEqual([`${logic.TRACK_PREFIX}One`, `${logic.TRACK_PREFIX}Two`]);
+    for (const track of rig.tracks.values()) {
+      const pl = session.playlistFor(track);
+      await pl.clips.load();
+      expect(pl.clips.items).toHaveLength(1);
+    }
+    expect(rig.lengths.get('one')).toBeGreaterThan(0);
+  });
+
+  it('reuses what is already there on the next run', async () => {
+    const { session, engine } = await rigged();
+    const loads = [];
+    const rig = await logic.buildRig(session, SONGS, async (song) => {
+      loads.push(song.id);
+      return wav(`${song.id}.wav`);
+    });
+    await engine.settled();
+    expect(loads).toEqual([]);
+    expect(session.visibleTracks).toHaveLength(2);
+    expect(session.master.loadedEffects.filter((e) => e.pluginId.value === logic.EQ_ID)).toHaveLength(1);
+    expect(rig.tracks.size).toBe(2);
+  });
+
+  it('leaves only band 4 on, flat, with the EQ in circuit', async () => {
+    const { rig } = await rigged();
+    expect(ctl(rig, 'b1_on').on).toBe(false);
+    expect(ctl(rig, 'b4_on').on).toBe(true);
+    expect(ctl(rig, 'b4_gain').real.value).toBe(0);
+    expect(rig.audible).toBe(true);
+  });
+
+  it('works out clip length from the file at the session tempo', () => {
+    expect(logic.ticksForSeconds(2)).toBe(4 * Luna.TICKS_PER_BEAT);
+  });
+});
+
+describe('rounds', () => {
+  it('hides the move in band 4 as one undo step, level-matching boosts', async () => {
+    const { rig, engine } = await rigged();
+    const before = engine.transactions.length;
+    await logic.setChallenge(rig, { freq: 2500, gainDb: 9, q: 2 });
+    await engine.settled();
+    expect(ctl(rig, 'b4_freq').real.value).toBe(2500);
+    expect(ctl(rig, 'b4_gain').real.value).toBe(9);
+    expect(ctl(rig, 'b4_q').real.value).toBe(2);
+    expect(ctl(rig, 'output').real.value).toBeCloseTo(-9 * logic.LEVEL_MATCH);
+    expect(engine.transactions.slice(before)).toEqual(['begin', 'commit']);
+    await logic.setChallenge(rig, { freq: 300, gainDb: -6, q: 2.5 });
+    await engine.settled();
+    expect(ctl(rig, 'output').real.value).toBe(0);
+  });
+
+  it('switches between flat and EQ by bypassing the plugin', async () => {
+    const { rig, engine } = await rigged();
+    await logic.setAudible(rig, false);
+    await engine.settled();
+    expect(rig.audible).toBe(false);
+    expect(engine.requests.some((r) => r.path.startsWith(rig.slot.path) && /bypass/.test(r.path))).toBe(true);
+  });
+
+  it('plays one song at a time and loops its length', async () => {
+    const { rig, session, engine } = await rigged();
+    await logic.selectSong(rig, 'two');
+    await engine.settled();
+    expect(rig.tracks.get('one').mute.on).toBe(true);
+    expect(rig.tracks.get('two').mute.on).toBe(false);
+    expect(session.transport.looping.value).toBe(true);
+    await logic.play(rig);
+    await engine.settled();
+    expect(session.transport.playing.value).toBe(true);
+    await logic.stop(rig);
+    await engine.settled();
+    expect(session.transport.playing.value).toBe(false);
+    await expect(logic.selectSong(rig, 'nope')).rejects.toThrow();
+  });
+
+  it('keeps sweeps to one write in flight and lands on the last value', async () => {
+    const seen = [];
+    let release;
+    const push = logic.latestOnly(async (v) => {
+      seen.push(v);
+      if (v === 1) await new Promise((r) => (release = r));
+    });
+    const first = push(1);
+    push(2);
+    push(3);
+    push(4);
+    release();
+    await first;
+    expect(seen).toEqual([1, 4]);
+  });
+});

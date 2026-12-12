@@ -1,0 +1,42 @@
+[
+  {
+    "id": "midnight-drive",
+    "title": "Midnight Drive",
+    "genre": "Synthwave",
+    "bpm": 100,
+    "key": "A minor",
+    "bars": 8,
+    "seconds": 19.2,
+    "file": "midnight-drive.wav"
+  },
+  {
+    "id": "velvet-hours",
+    "title": "Velvet Hours",
+    "genre": "Lo-fi hip hop",
+    "bpm": 84,
+    "key": "F major",
+    "bars": 8,
+    "seconds": 22.857,
+    "file": "velvet-hours.wav"
+  },
+  {
+    "id": "glasshouse",
+    "title": "Glasshouse",
+    "genre": "Deep house",
+    "bpm": 122,
+    "key": "D minor",
+    "bars": 8,
+    "seconds": 15.738,
+    "file": "glasshouse.wav"
+  },
+  {
+    "id": "pale-fire",
+    "title": "Pale Fire",
+    "genre": "Indie folk",
+    "bpm": 96,
+    "key": "G major",
+    "bars": 8,
+    "seconds": 20,
+    "file": "pale-fire.wav"
+  }
+]
