@@ -493,16 +493,22 @@ async function openSparkOffer() {
   sparkBusy = true;
   sfx.select();
   $('spark-link').href = link.url;
+  $('spark-url').textContent = link.url;
   let how = 'none';
   try {
+    // Inside LUNA this is a no-op on 3.1.3 (open_url answers and opens nothing; window.open and
+    // links are refused by the web view), but it costs nothing and will work when LUNA fixes it.
     how = await L.openOffer(app.luna, link.url);
   } catch (e) {
     console.warn(e);
   }
-  $('spark-text').textContent = how === 'luna'
-    ? 'Your browser should be opening uaudio.com with Spark Monthly in the basket. If it hasn’t, use the link below.'
+  const inLuna = how === 'luna';
+  $('spark-link').hidden = inLuna;
+  $('spark-text').textContent = inLuna
+    ? 'Spark Monthly, in your basket at uaudio.com. LUNA can’t open your browser from in here, so copy the link and paste it into Chrome.'
     : 'uaudio.com is opening in a new tab with Spark Monthly in the basket. If your browser blocked it, use the link below.';
   openModal('dialog-spark');
+  $('spark-copy').focus({ focusVisible: false });
   setTimeout(() => (sparkBusy = false), 1200);
 }
 $('spark-copy').addEventListener('click', async () => {
