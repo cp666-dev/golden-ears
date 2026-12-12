@@ -170,6 +170,13 @@ describe('profile', () => {
     expect(G.dailyStreak(p, '2026-12-14')).toBe(0);
   });
 
+  it('counts a 0-point daily as played', () => {
+    let p = G.emptyProfile();
+    for (const d of ['2026-12-10', '2026-12-11']) p = G.recordGame(p, 'daily', 0, d);
+    p = G.recordGame(p, 'daily', 0, '2026-12-12');
+    expect(G.dailyStreak(p, '2026-12-12')).toBe(3);
+  });
+
   it('shares a spoiler-free line', () => {
     const text = G.shareText({ mode: G.DAILY, total: 4321, results: [{ accuracy: 1 }, { accuracy: 0 }], day: '2026-12-12' });
     expect(text).toContain('Daily #12');

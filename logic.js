@@ -24,9 +24,11 @@ const AddOnLogic = (() => {
     if (current) await current.ready();
     if (current?.sessionPackageUid.value === OWN_SESSION) return current;
     const row = (await luna.workspace.query()).find((r) => r.uid === OWN_SESSION);
-    if (row?.online) await luna.sessions.open(OWN_SESSION);
-    else await luna.sessions.create({ name: SESSION_NAME, sessionPackageUid: OWN_SESSION });
-    return luna.session();
+    const session = row?.online
+      ? await luna.sessions.openOrFocus(OWN_SESSION)
+      : await luna.sessions.create({ name: SESSION_NAME, sessionPackageUid: OWN_SESSION });
+    await session.ready();
+    return session;
   }
 
   const ticksForSeconds = (seconds) => Math.round(seconds * (BPM / 60) * Luna.TICKS_PER_BEAT);
@@ -137,6 +139,9 @@ const AddOnLogic = (() => {
     if (rig.songId !== songId) {
       await t.setLoop(0, rig.lengths.get(songId));
       await t.looping.set(true);
+      // Start the new song from the top: songs differ in length, and a playhead left past the
+      // end of a shorter loop would play silence instead of wrapping.
+      await t.setPlayStart(0, {});
     }
     rig.songId = songId;
   }
@@ -166,20 +171,35 @@ const AddOnLogic = (() => {
   function latestOnly(write) {
     let pending;
     let running = false;
-    return async function push(value) {
+    let idle = Promise.resolve();
+    let markIdle = () => {};
+    async function push(value) {
       pending = { value };
       if (running) return;
       running = true;
+      idle = new Promise((r) => (markIdle = r));
+      let failure;
       try {
+        // Keep going after a failed write, so the engine still ends on the last value asked for.
         while (pending) {
           const { value: next } = pending;
           pending = undefined;
-          await write(next);
+          try {
+            await write(next);
+            failure = undefined;
+          } catch (e) {
+            failure = e;
+          }
         }
       } finally {
         running = false;
+        markIdle();
       }
-    };
+      if (failure) throw failure;
+    }
+    /** Resolves once nothing is being written. */
+    push.settled = () => idle;
+    return push;
   }
 
   return {

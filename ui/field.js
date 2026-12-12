@@ -237,6 +237,9 @@ const Field = (() => {
       this.paintBands();
       this.highlightRegion(undefined);
       this.root.setAttribute('aria-valuetext', 'No guess yet');
+      this.root.removeAttribute('aria-valuenow');
+      this.dragging = false;
+      this.root.classList.remove('is-dragging');
     }
 
     setState(state) {
@@ -415,26 +418,26 @@ const Field = (() => {
     }
 
     bindPointer() {
-      let dragging = false;
+      this.dragging = false;
       const el = this.root;
       el.addEventListener('pointermove', (e) => {
         const hz = this.pointerHz(e);
         if (this.state === 'guess') {
-          if (dragging) this.setGuess(hz);
+          if (this.dragging) this.setGuess(hz);
           else this.setHover(hz);
-        } else if (this.state === 'explore' && dragging) {
+        } else if (this.state === 'explore' && this.dragging) {
           const clamped = Math.min(16000, Math.max(30, hz));
           this.showExplore(clamped);
           this.cb.onExplore?.(clamped);
         }
       });
       el.addEventListener('pointerleave', () => {
-        if (this.state === 'guess' && !dragging) this.setHover(null);
+        if (this.state === 'guess' && !this.dragging) this.setHover(null);
       });
       el.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         if (this.state === 'locked') return;
-        dragging = true;
+        this.dragging = true;
         el.classList.add('is-dragging');
         el.setPointerCapture(e.pointerId);
         const hz = this.pointerHz(e);
@@ -448,8 +451,8 @@ const Field = (() => {
         }
       });
       const end = (e) => {
-        if (!dragging) return;
-        dragging = false;
+        if (!this.dragging) return;
+        this.dragging = false;
         el.classList.remove('is-dragging');
         if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
         if (this.state === 'explore') {

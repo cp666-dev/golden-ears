@@ -323,8 +323,8 @@ const GoldenGame = (() => {
   function dailyStreak(profile, today) {
     let streak = 0;
     const d = new Date(`${today}T12:00:00`);
-    if (!profile.daily[today]) d.setDate(d.getDate() - 1);
-    while (profile.daily[dayKey(d)]) {
+    if (profile.daily[today] == null) d.setDate(d.getDate() - 1);
+    while (profile.daily[dayKey(d)] != null) {
       streak += 1;
       d.setDate(d.getDate() - 1);
     }

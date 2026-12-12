@@ -154,6 +154,21 @@ describe('rounds', () => {
     await expect(logic.selectSong(rig, 'nope')).rejects.toThrow();
   });
 
+  it('still writes the last value after a write fails, then reports the failure', async () => {
+    const seen = [];
+    const push = logic.latestOnly(async (v) => {
+      seen.push(v);
+      if (v === 'flat') throw new Error('unavailable');
+    });
+    const first = push('flat');
+    push('eq');
+    await expect(first).resolves.toBeUndefined();
+    expect(seen).toEqual(['flat', 'eq']);
+    const failing = push('flat');
+    await expect(failing).rejects.toThrow('unavailable');
+    await push.settled();
+  });
+
   it('keeps sweeps to one write in flight and lands on the last value', async () => {
     const seen = [];
     let release;

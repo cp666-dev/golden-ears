@@ -73,7 +73,16 @@ function closeModal() {
   if (!openDialog) return;
   openDialog.hidden = true;
   openDialog = undefined;
-  dialogReturn?.focus?.();
+  // Focus goes back where it was, unless that element has since been hidden (the boot screen).
+  const back = dialogReturn?.isConnected && dialogReturn.getClientRects().length ? dialogReturn : undefined;
+  if (back) back.focus({ focusVisible: false });
+  else document.querySelector(`#screen-${app.screen} .btn-primary:not([hidden])`)?.focus({ focusVisible: false });
+  // A round that finished loading behind the dialog starts now.
+  const deferred = app.game?.deferred;
+  if (deferred) {
+    app.game.deferred = undefined;
+    deferred();
+  }
 }
 for (const layer of document.querySelectorAll('.dialog-layer')) {
   layer.addEventListener('click', (e) => {
@@ -357,8 +366,10 @@ function renderProfile() {
 }
 
 let dailyTimer;
+let dailyShown; // the day the daily card is showing, for its Share button
 function renderDaily() {
   const today = G.dayKey();
+  dailyShown = today;
   const played = app.profile.daily[today] != null;
   $('daily-number').textContent = `#${G.dayNumber(today)}`;
   $('btn-daily').hidden = played;
@@ -384,7 +395,7 @@ function renderDaily() {
     next.setHours(24, 0, 0, 0);
     const mins = Math.max(0, Math.round((next - now) / 60000));
     $('daily-next').textContent = played ? `Next in ${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m` : '';
-    if (played && G.dayKey() !== today) renderDaily();
+    if (G.dayKey() !== today) renderDaily();
   };
   paintNext();
   clearInterval(dailyTimer);
@@ -423,7 +434,8 @@ $('btn-sound').addEventListener('click', () => {
 $('btn-help').addEventListener('click', () => openModal('dialog-help'));
 $('btn-daily').addEventListener('click', () => startGame('daily'));
 $('btn-daily-share').addEventListener('click', async () => {
-  const day = G.dayKey();
+  const day = dailyShown ?? G.dayKey();
+  if (app.profile.daily[day] == null) return;
   const text = G.shareText({ mode: G.DAILY, total: app.profile.daily[day], results: (app.profile.dailyRuns[day] ?? []).map((accuracy) => ({ accuracy })), day });
   toast((await Share.copy(text)) ? 'Result copied. Paste it anywhere.' : 'Couldn’t reach the clipboard.');
 });
@@ -440,10 +452,16 @@ const writeAudible = L.latestOnly((on) => L.setAudible(app.rig, on));
 const writeFrequency = L.latestOnly((hz) => L.setFrequency(app.rig, hz));
 
 function startGame(modeId) {
+  if (app.screen === 'game') return;
   const daily = modeId === 'daily';
   const mode = daily ? G.DAILY : G.MODES[modeId];
   const today = G.dayKey();
   if (daily && app.profile.daily[today] != null) return;
+  if (daily) {
+    // One go per day: starting it counts, so closing the window can't buy a replay.
+    app.profile = { ...app.profile, daily: { ...app.profile.daily, [today]: 0 }, dailyRuns: { ...app.profile.dailyRuns, [today]: [] } };
+    save('profile');
+  }
   const seed = daily ? `daily:${today}` : `${modeId}:${Date.now()}`;
   app.game = {
     modeId,
@@ -495,12 +513,21 @@ function setPrompt(main, sub) {
   el.classList.add('swap');
 }
 
-function setAB(on, { quiet = false } = {}) {
+function paintAB(on) {
   const ab = $('ab');
   ab.dataset.state = on ? 'eq' : 'flat';
   for (const btn of ab.querySelectorAll('.ab-option')) btn.setAttribute('aria-checked', String((btn.dataset.ab === 'eq') === on));
+}
+
+/** The Flat/EQ switch. Ignored while a round loads: the engine is mid-transaction then. */
+function setAB(on, { quiet = false } = {}) {
+  if (!app.rig || app.game?.phase === 'loading' || app.game?.phase === 'switching') return;
+  paintAB(on);
   if (!quiet) sfx.toggle(on);
-  if (app.rig) writeAudible(on).catch(engineError);
+  writeAudible(on).catch((e) => {
+    engineError(e);
+    paintAB(app.rig.slot.bypassed?.value === false);
+  });
 }
 
 function engineError(e) {
@@ -515,10 +542,12 @@ async function startRound(i) {
   g.index = i;
   g.hints = 0;
   g.guess = undefined;
-  g.phase = 'listen';
+  g.phase = 'loading'; // no input until the engine has the round set up
   g.startedAt = 0;
+  exploring = false;
 
   field.reset();
+  field.setState('locked');
   $('breakdown').classList.remove('is-on');
   $('stage-prompt').classList.remove('has-breakdown');
   document.querySelector('.deck').classList.remove('is-reveal');
@@ -530,8 +559,7 @@ async function startRound(i) {
   $('np-art').style.setProperty('--art', artFor(song.id));
   paintLock();
   paintHint();
-  setAB(true, { quiet: true });
-  $('ab').classList.remove('is-locked');
+  paintAB(true);
   $('deck-hint').innerHTML = '<kbd>B</kbd> to compare';
   $('deck-hint').classList.remove('is-explore');
   if (g.mode.cuts) setPrompt('Boost or cut?', `Something moved by ${g.mode.gainDb} dB. Compare, then point at it.`);
@@ -546,18 +574,31 @@ async function startRound(i) {
   void card.offsetWidth;
   if (!Fx.reducedMotion()) card.classList.add('is-on');
   const minCard = Fx.wait(Fx.reducedMotion() ? 0 : 900);
-  try {
-    await L.selectSong(app.rig, round.songId);
-    await L.setChallenge(app.rig, round);
-    await L.play(app.rig);
-  } catch (e) {
-    engineError(e);
-  }
-  await minCard;
-  if (app.game !== g || g.index !== i) return;
-  g.startedAt = performance.now();
-  field.root.focus({ preventScroll: true });
-  runTimer(g, i);
+  const current = () => app.game === g && g.index === i;
+  g.loading = (async () => {
+    try {
+      await writeAudible.settled();
+      await L.setAudible(app.rig, true);
+      if (current()) await L.selectSong(app.rig, round.songId);
+      if (current()) await L.setChallenge(app.rig, round);
+      if (current()) await L.play(app.rig);
+    } catch (e) {
+      engineError(e);
+    }
+  })();
+  await Promise.all([g.loading, minCard]);
+  if (!current()) return;
+  const begin = () => {
+    if (!current() || g.phase !== 'loading') return;
+    g.phase = 'listen';
+    field.setState('guess');
+    paintHint();
+    g.startedAt = performance.now();
+    field.root.focus({ preventScroll: true });
+    runTimer(g, i);
+  };
+  if (openDialog) g.deferred = begin;
+  else begin();
 }
 
 /** The speed bonus drains along the bottom of the field: full for 8 s, gone at 30 s. */
@@ -667,8 +708,14 @@ async function lockIn() {
   $('pips').children[g.index].classList.remove('is-current');
   setPrompt(GRADE_LINES[result.grade.id], '');
   ambient.setFocus(G.toUnit(round.freq));
+  app.profile = G.recordRound(app.profile, round, result);
+  save('profile');
 
+  // The rest is presentation; stop if the player has already moved on.
+  const i = g.index;
+  const still = () => app.game === g && g.index === i && g.phase === 'reveal';
   await Fx.wait(380);
+  if (!still()) return;
   sfx.verdict(result.grade.id);
   const p = field.truthPoint();
   const burst = { golden: [160, 1.35], sharp: [80, 1.1], close: [36, 0.85] }[result.grade.id];
@@ -676,16 +723,17 @@ async function lockIn() {
 
   renderBreakdown(result);
   await Fx.wait(700);
+  if (!still()) {
+    $('hud-score').textContent = Fx.format(g.total);
+    return;
+  }
   const scoreEl = $('hud-score');
   scoreEl.classList.remove('bump');
   void scoreEl.offsetWidth;
   scoreEl.classList.add('bump');
   Fx.countUp(scoreEl, before, g.total, { ms: 900, onStep: () => sfx.count() });
   paintStreak(result.hit);
-
-  app.profile = G.recordRound(app.profile, round, result);
-  save('profile');
-  if (app.game === g && g.phase === 'reveal') {
+  if (still()) {
     field.startExplore();
     const hint = $('deck-hint');
     hint.textContent = 'Drag across the field to move the EQ and hear it anywhere';
@@ -732,6 +780,7 @@ async function next() {
   const g = app.game;
   if (!g || g.phase !== 'reveal') return;
   field.endExplore();
+  exploring = false;
   g.phase = 'switching';
   if (g.index + 1 >= g.rounds.length) await finishGame();
   else await startRound(g.index + 1);
@@ -743,6 +792,7 @@ async function quitGame() {
   app.game = undefined;
   if (g) {
     try {
+      await g.loading; // let a round that is still loading finish before resetting the EQ
       await L.stop(app.rig);
       await L.neutral(app.rig);
     } catch (e) {
@@ -771,12 +821,21 @@ $('ab').addEventListener('click', (e) => {
   setAB(on);
 });
 $('btn-hint').addEventListener('click', useHint);
+// After a mouse click on the deck, give the keyboard back to the field so Enter locks in
+// instead of pressing the clicked button again.
+document.querySelector('.deck').addEventListener('click', (e) => {
+  if (e.detail > 0 && app.game?.phase === 'listen') field.root.focus({ preventScroll: true });
+});
 $('btn-lock').addEventListener('click', () => (app.game?.phase === 'reveal' ? next() : lockIn()));
 $('btn-quit').addEventListener('click', () => {
-  $('quit-text').textContent = app.game?.daily ? 'This counts as today’s go. Your score so far won’t be saved.' : 'Your score for this game won’t be saved.';
+  const phase = app.game?.phase;
+  if (phase !== 'listen' && phase !== 'reveal' && phase !== 'loading') return;
+  $('quit-text').textContent = app.game?.daily ? 'Your score so far counts as today’s result.' : 'Your score for this game won’t be saved.';
   if (app.game?.daily) {
     $('btn-quit-confirm').onclick = async () => {
       const g = app.game;
+      $('btn-quit-confirm').onclick = null;
+      if (!g) return;
       app.profile = G.recordGame(app.profile, 'daily', g.total, g.daily, g.results.map((r) => r.accuracy));
       await save('profile');
       quitGame();
@@ -797,6 +856,7 @@ async function finishGame() {
   } catch (e) {
     console.error(e);
   }
+  if (app.game !== g) return;
   const previousBest = g.daily ? undefined : app.profile.best[g.mode.id];
   app.profile = G.recordGame(app.profile, g.daily ? 'daily' : g.mode.id, g.total, g.daily, g.results.map((r) => r.accuracy));
   await save('profile');
@@ -861,7 +921,7 @@ function renderResults(g, previousBest) {
   }, 450);
 }
 
-$('btn-again').addEventListener('click', () => startGame(app.game.modeId));
+$('btn-again').addEventListener('click', () => app.game && startGame(app.game.modeId));
 $('btn-home').addEventListener('click', () => {
   app.game = undefined;
   renderHome();
@@ -910,7 +970,7 @@ document.addEventListener('keydown', (e) => {
     useHint();
   } else if (e.key === 'Enter' && !onButton) {
     e.preventDefault();
-    $('btn-lock').click();
+    if (!e.repeat) $('btn-lock').click(); // a held Enter must not skip reveals
   }
 });
 
