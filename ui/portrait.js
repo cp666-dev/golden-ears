@@ -1,3 +1,23 @@
+class Agent {
+  mood = 'listen';
+  cheats = {};
+  aim = 0.5;
+  level = 0;
+  t = 0;
+  recoil = 0;
+
+  setMood(mood) {
+    this.mood = mood;
+    if (mood === 'fire') this.recoil = 1;
+  }
+  aimAt(u) { this.aim = Math.max(0, Math.min(1, u)); }
+  setLevel(level) { this.level = Math.max(0, Math.min(1, level)); }
+  update(dt) {
+    this.t += dt;
+    this.recoil = Math.max(0, this.recoil - 4 * dt);
+  }
+}
+
 // Agent portrait in 380 × 470 poster coordinates. Cache the ink paths across frames.
 class Portrait {
   static paths = new Map();
@@ -56,9 +76,12 @@ class Portrait {
     paint('#102731', 'M0 237H380V241H0Z M0 257H380V265H0Z M0 277H380V289H0Z M0 297H380V317H0Z');
     c.save();
     c.translate(0, Math.sin(t * 2) * 2 - level * 4);
+    c.save();
+    c.translate(-13, 19);
+    c.scale(0.87, 0.87);
     // Dinner jacket and satin lapels.
-    paint(ink, 'M-15 490L9 373Q13 352 44 338L135 296L235 294L330 343Q356 354 363 391L393 490Z');
-    paint('#263e50', 'M0 468L14 371Q20 351 52 340L135 299L64 359L39 458L42 383Z M276 327L337 354L356 383L316 357L292 402Z');
+    paint(ink, 'M-15 542L9 373Q13 352 44 338L135 296L235 294L330 343Q356 354 363 391L393 542Z');
+    paint('#263e50', 'M0 530L14 371Q20 351 52 340L135 299L64 359L39 458L42 383Z M276 327L337 354L356 383L316 357L292 402Z');
     paint('#e5e3d7', 'M123 301L144 263L227 270L260 318L225 475Z');
     paint('#97b1b5', 'M135 292L221 337L246 304L240 371L219 347L191 388Z');
     paint('#304957', 'M126 285L69 334L100 340L70 356L213 467Z M247 298L291 337L269 343L292 358L231 459Z');
@@ -101,15 +124,62 @@ class Portrait {
     oval('#233d4b', 101, 191, 18, 30);
     paint(gold, 'M92 187H95V197H92Z M99 179H102V204H99Z M106 184H109V199H106Z');
 
-    // Boom pivots toward the selected frequency.
-    c.translate(108, 222);
-    c.rotate(-this.lift / 350 + this.turn * 0.23 + agent.recoil * 0.12);
-    paint(ink, 'M0 0Q13 66 94 48', 9);
-    paint(cheats.goldenMic ? gold : '#70969e', 'M0 0Q13 66 94 48', 3);
-    oval(ink, 101, 46, 20, 12);
-    oval(cheats.goldenMic ? gold : '#344e5b', 101, 44, 16, 8);
-    oval('#78ebcd', 111, 43, 2, 2);
     c.restore();
+    c.restore();
+
+    // Arm thrust forward. The studio mic pivots with the wrist, clear of the face.
+    c.translate(190, 345 - this.lift * 0.65 + agent.recoil * 8);
+    c.rotate(1.06 + this.turn * 0.44 + this.tilt + this.lift * 0.003);
+    paint(ink, 'M-52 171L-45 42L38 35L90 179Z');
+    paint('#304957', 'M-47 145L-42 45L27 43L-21 60Z');
+    paint('#e3dfce', 'M-40 44L-39 23L32 19L36 43L-18 52Z');
+    oval(gold, -28, 38, 4, 4);
+    paint('#814332', 'M-39 28L-47 -12L-29 -48L7 -61L27 -47L37 6L24 31L-17 38Z');
+    const metal = cheats.goldenMic ? '#e8ac4d' : '#95b0bb';
+    paint(ink, 'M-31 -104H31L16 65Q0 76 -16 65Z');
+    paint(cheats.goldenMic ? '#956121' : '#2e4557', 'M-26 -95H25L13 62L-5 67Z');
+    paint(metal, 'M-23 -93H-15L-7 64H-12Z M-16 53H15V58H-16Z');
+    paint(gold, 'M-28 -88H28V-82H-28Z');
+    c.save();
+    c.translate(0, -127);
+    const reach = 1 + this.lift * 0.005;
+    c.scale(reach, reach);
+    c.translate(0, 127);
+    // Wire grille, central seam and rim light.
+    oval(ink, 0, -127, 48, 48);
+    oval(metal, 0, -128, 44, 44);
+    oval(cheats.goldenMic ? '#986523' : '#405b6b', 5, -123, 38, 38);
+    c.save();
+    c.beginPath();
+    c.arc(0, -128, 42, 0, Math.PI * 2);
+    c.clip();
+    c.translate(0, -128);
+    c.rotate(Math.PI / 4);
+    c.beginPath();
+    for (let i = -42; i <= 42; i += 6) {
+      c.moveTo(i, -44); c.lineTo(i, 44);
+      c.moveTo(-44, i); c.lineTo(44, i);
+    }
+    c.strokeStyle = ink;
+    c.lineWidth = 2;
+    c.stroke();
+    c.restore();
+    paint(ink, 'M-46 -135Q0 -121 46 -135V-124Q0 -109 -46 -124Z');
+    paint(metal, 'M-45 -132Q0 -118 45 -132V-127Q0 -113 -45 -127Z');
+    paint('#fff4cc', 'M-40 -144Q-29 -174 5 -170Q-23 -164 -40 -144Z');
+    c.restore();
+    // Knuckles wrap around the handle, with the thumb crossing the grip.
+    for (let i = 0; i < 4; i++) {
+      c.save();
+      c.translate(i * 2, i * 19);
+      c.scale(1 - i * 0.085, 1);
+      paint('#663729', 'M-13 -46Q-9 -59 32 -52Q48 -49 41 -31L-4 -29Q-16 -30 -13 -46Z');
+      paint('#e7925c', 'M-10 -44Q-6 -54 30 -49L39 -42L33 -36L-5 -33Z');
+      paint('#ffcb8d', 'M-8 -43Q-6 -51 27 -48L18 -44Z');
+      c.restore();
+    }
+    paint('#a35436', 'M-43 14L-45 -19L-31 -40L-6 -43L9 -23L-5 -14L-17 -21L-21 1Z');
+    paint('#f2ac70', 'M-44 -12L-31 -41L-8 -42L6 -25L-4 -19L-18 -29Z');
     c.restore();
   }
 }

@@ -109,7 +109,7 @@ const Share = (() => {
     ctx.textAlign = 'right';
     ctx.fillText('PLAYED ON THE LUNA ENGINE', W - 40, 575);
     ctx.fillStyle = '#9ad39b';
-    ctx.fillText('LICENSED TO EQ', W - 40, 600);
+    ctx.fillText('LICENSE TO EQ', W - 40, 600);
     ctx.textAlign = 'left';
 
     for (let y = 0; y < H; y += 3) {

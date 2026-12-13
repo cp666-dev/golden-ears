@@ -1,159 +1,68 @@
-// Golden Ears: the opening. White dots cross the screen, the last one opens into a
-// microphone grille, the agent walks in, turns, raises the mic, and gold runs down the lens.
-// Drawn at 320 x 200 and scaled up, so the dots are proper fat pixels.
-
+// The same agent as HQ, revealed through the dial of a studio level meter.
 const Barrel = (() => {
-  const W = 320;
-  const H = 200;
-
   class Sequence {
-    constructor(canvas, agent) {
-      this.canvas = canvas;
-      canvas.width = W;
-      canvas.height = H;
+    constructor(canvas) {
       this.ctx = canvas.getContext('2d', { alpha: false });
-      this.ctx.imageSmoothingEnabled = false;
-      this.agent = agent;
-      // The agent is drawn as a silhouette into its own buffer, then clipped into the barrel.
+      canvas.width = 2560;
+      canvas.height = 1600;
+      this.agent = new Agent();
       this.inner = document.createElement('canvas');
-      this.renderer = new Poly.Renderer(this.inner, 120, 120, { background: '#ffffff' });
-      this.renderer.setCamera([0, 1.0, 5.6], [0, 0.95, 0], 40);
-      this.start = performance.now();
-      this.phase = 'dots';
-      this.fired = false;
-      this.onFire = undefined;
-      this.onTitle = undefined;
+      this.view = new Portrait(this.inner, 480, 480);
+      this.start = this.last = performance.now();
       this.done = false;
-      this.last = this.start;
-      this.walkX = 1.9;
     }
 
-    get t() { return (performance.now() - this.start) / 1000; }
-
-    /** Skip ahead to the resting title state. */
     finish() {
-      this.start = performance.now() - 7000;
+      if (this.done) return;
+      this.done = true;
+      this.onTitle?.();
     }
 
     frame(now) {
-      const dt = Math.min(0.1, (now - this.last) / 1000);
+      if (this.done) return;
+      const t = (now - this.start) / 1000;
+      if (t >= 5.3 || Fx.reducedMotion()) return this.finish();
+      const c = this.ctx;
+      c.setTransform(2, 0, 0, 2, 1280, 764);
+      c.fillStyle = '#060e15';
+      c.fillRect(-640, -382, 1280, 800);
+      if (t < 1.55) return;
+      const ease = (x) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
+      const radius = 282 * ease((t - 1.55) / 1.15) * (1 - ease((t - 4.8) / 0.5));
+      const agent = this.agent;
+      agent.update(Math.min(0.05, (now - this.last) / 1000));
       this.last = now;
-      const t = this.t;
-      const { ctx } = this;
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, W, H);
-
-      // 0 to 1.8 s: dots. Each one steps across; the newest is the only solid one.
-      const dotR = 9;
-      const cy = H / 2;
-      if (t < 1.8) {
-        const steps = 7;
-        const k = Math.min(steps, Math.floor(t / 0.24));
-        for (let i = 0; i <= k; i++) {
-          const x = 40 + i * 40;
-          ctx.fillStyle = i === k ? '#fff' : '#fff';
-          ctx.beginPath();
-          ctx.arc(x, cy, dotR, 0, Math.PI * 2);
-          ctx.fill();
-          if (i < k) {
-            // Older dots are rings: the barrel's rifling in miniature.
-            ctx.fillStyle = '#000';
-            ctx.beginPath();
-            ctx.arc(x, cy, dotR - 3, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-        return;
+      agent.setMood('aim');
+      agent.aimAt(ease((t - 2.35) / 1.35) * 0.84);
+      if (t >= 3.7 && !this.fired) {
+        this.fired = true;
+        agent.setMood('fire');
       }
-
-      // 1.8 s on: the barrel. It slides from the last dot's spot to centre and grows.
-      const grow = Math.min(1, (t - 1.8) / 0.7);
-      const ease = 1 - (1 - grow) ** 3;
-      const bx = 280 + (W / 2 - 280) * ease;
-      const r = dotR + (78 - dotR) * ease;
-      // Rifling rings.
-      for (let i = 6; i >= 0; i--) {
-        ctx.fillStyle = i % 2 ? '#0a0a0a' : '#1a1a1a';
-        ctx.beginPath();
-        ctx.arc(bx, cy, r + 6 + i * 7, 0, Math.PI * 2);
-        ctx.fill();
+      this.view.render(agent);
+      c.save();
+      c.beginPath();
+      c.arc(0, 0, radius, 0, Math.PI * 2);
+      c.clip();
+      c.drawImage(this.inner, -299, -285, 570, 570);
+      c.restore();
+      c.strokeStyle = '#f2c978';
+      c.lineWidth = 3;
+      c.stroke();
+      c.save();
+      c.rotate(-Math.PI * 0.75);
+      for (let i = 0; i <= 120; i++) {
+        c.fillStyle = i <= 120 * agent.aim ? '#f2c978' : '#38515c';
+        c.fillRect(-1, radius + 12, 2, i % 10 ? 8 : 24);
+        c.rotate(Math.PI / 80);
       }
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(bx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (grow >= 1) {
-        // Inside the lens: the agent walks in from the right, stops, turns, aims.
-        const a = this.agent;
-        const since = t - 2.5;
-        if (since < 1.6) {
-          a.setMood('walk');
-          a.yawOverride = undefined;
-          this.walkX = Math.max(0, 1.9 - since * 1.3);
-        } else if (since < 2.4) {
-          // He stops, turns side-on and raises the mic: the classic profile, mic in silhouette.
-          if (a.mood !== 'aim') a.setMood('aim');
-          a.yawOverride = -1.2;
-        } else if (!this.fired) {
-          a.setMood('fire');
-          a.yawOverride = -1.2;
-          this.fired = true;
-          this.onFire?.();
-        }
-        a.update(dt);
-        const meshes = a.meshes().map((m) => ({ verts: m.verts.map(([x, y, z]) => [x + this.walkX, y, z]), faces: m.faces }));
-        this.renderer.render(meshes, [], { silhouette: '#000' });
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(bx, cy, r - 2, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.drawImage(this.inner, bx - 76, cy - 76, 152, 152);
-        // The grille: a hex-ish dot lattice over the lens, dark, like a mic head seen end-on.
-        ctx.fillStyle = 'rgba(0,0,0,0.55)';
-        for (let yy = -r; yy < r; yy += 8) {
-          const off = (Math.round(yy / 8) % 2) * 4;
-          for (let xx = -r; xx < r; xx += 8) {
-            if (xx * xx + yy * yy > r * r) continue;
-            ctx.fillRect(Math.round(bx + xx + off), Math.round(cy + yy), 2, 2);
-          }
-        }
-        ctx.restore();
-
-        // The shot: a flash, then gold runs down from the top of the frame.
-        if (this.fired) {
-          const f = t - 4.9;
-          if (f < 0.12) {
-            ctx.fillStyle = '#fff';
-            ctx.fillRect(0, 0, W, H);
-          } else {
-            const drip = Math.min(1.25, (f - 0.12) / 1.4);
-            ctx.fillStyle = '#d9ad3c';
-            for (let x = 0; x < W; x += 4) {
-              const col = Math.floor(x / 4);
-              const speed = 0.75 + 0.5 * Math.abs(Math.sin(col * 12.9898) * 43758.5453 % 1);
-              const h = Math.max(0, drip * speed * H * 1.1 - (col % 3) * 6);
-              ctx.fillRect(x, 0, 4, Math.round(h));
-            }
-            // A lighter streak on every fourth column, so the wash reads as liquid.
-            ctx.fillStyle = '#f0cf6a';
-            for (let x = 8; x < W; x += 16) {
-              const col = Math.floor(x / 4);
-              const speed = 0.75 + 0.5 * Math.abs(Math.sin(col * 12.9898) * 43758.5453 % 1);
-              const h = Math.max(0, drip * speed * H * 1.1 - 10);
-              ctx.fillRect(x, 0, 2, Math.round(h));
-            }
-            if (drip >= 1 && !this.done) {
-              this.done = true;
-              this.onTitle?.();
-            }
-          }
-        }
+      c.restore();
+      if (this.fired) {
+        c.beginPath();
+        c.arc(0, 0, radius + 480 * (t - 3.7), 0, Math.PI * 2);
+        c.strokeStyle = 'rgba(242,201,120,' + Math.max(0, 1 - (t - 3.7)) + ')';
+        c.stroke();
       }
     }
   }
-
   return { Sequence };
 })();
-
-globalThis.Barrel = Barrel;

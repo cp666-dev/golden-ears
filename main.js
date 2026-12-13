@@ -1,4 +1,4 @@
-// Golden Ears: the app. Boots the engine behind the gun barrel, keeps HQ, runs missions and
+// Golden Ears: the app. Boots the engine during the opening, keeps HQ, runs missions and
 // the debrief. Engine work lives in logic.js, the rules in game.js, the agent in ui/portrait.js.
 
 const G = globalThis.GoldenGame;
@@ -25,7 +25,6 @@ const app = {
   titleShown: false,
 };
 
-const TAGLINES = ['LICENSED TO EQ', 'NOBODY MIXES IT BETTER', 'FOR YOUR EARS ONLY', 'THE SPY WHO LOVED MIDS', 'SHAKEN, NOT CLIPPED', 'LIVE AND LET DITHER'];
 const INTEL = [
   'Four tracks intercepted. One band in each is lying.',
   'The suspect favours bells. Q is not a fan.',
@@ -52,7 +51,7 @@ addEventListener('resize', fitStage);
 fitStage();
 
 // Agent and the three viewports -----------------------------------------------------------
-const agent = new Poly.Agent();
+const agent = new Agent();
 const views = {
   home: new Portrait($('agent-home'), 380, 470),
   game: new Portrait($('agent-game'), 300, 300),
@@ -187,15 +186,13 @@ async function save(key) {
 }
 
 // Boot: the barrel plays while the engine loads --------------------------------------------
-const barrelAgent = new Poly.Agent();
-const barrel = new Barrel.Sequence($('barrel'), barrelAgent);
+const barrel = new Barrel.Sequence($('barrel'));
 barrel.onTitle = () => {
   app.titleShown = true;
   $('boot-presents').hidden = true;
   // The gold wash fades to black and the title cuts in, as the console versions did.
   $('barrel').classList.add('is-gone');
   $('boot-title').hidden = false;
-  $('logo-tag').textContent = TAGLINES[G.dayNumber(G.dayKey()) % TAGLINES.length];
   maybePressStart();
 };
 function barrelLoop(now) {
@@ -350,13 +347,14 @@ function renderModes() {
     const best = app.profile.best[mode.id];
     const el = document.createElement('button');
     el.className = 'menu-item';
-    el.dataset.aim = String(0.85 - i * 0.05);
+    el.dataset.aim = String(0.85 - i * 0.27);
     el.setAttribute('role', 'listitem');
     el.setAttribute('aria-label', `${mode.name}: ${mode.tagline}${best ? ` Best ${best}.` : ''}`);
     el.innerHTML = '<span class="mi-arrow" aria-hidden="true">▶</span><span class="mi-name"></span><span class="mi-meta"></span><span class="mi-best"></span>';
+    el.querySelector('.mi-arrow').textContent = '▮'.repeat(i + 1);
     el.querySelector('.mi-name').textContent = mode.name.toUpperCase();
     el.querySelector('.mi-meta').textContent = mode.detail;
-    el.querySelector('.mi-best').textContent = best ? `BEST ${Fx.format(best)}` : 'NO RECORD';
+    el.querySelector('.mi-best').textContent = best ? Fx.format(best) : '—';
     el.title = mode.tagline;
     el.addEventListener('click', () => startGame(mode.id));
     list.append(el);
@@ -564,7 +562,7 @@ function renderDossier() {
     bests.append(
       Object.assign(document.createElement('span'), { className: 'ledger-k', textContent: name.toUpperCase() }),
       Object.assign(document.createElement('span'), { className: 'ledger-fill' }),
-      Object.assign(document.createElement('span'), { className: `ledger-v${value ? '' : ' ledger-none'}`, textContent: value ? Fx.format(value) : 'NO RECORD' }),
+      Object.assign(document.createElement('span'), { className: `ledger-v${value ? '' : ' ledger-none'}`, textContent: value ? Fx.format(value) : '—' }),
     );
   }
 }
@@ -730,13 +728,29 @@ function showBriefing(g, i, round, song) {
     'Memorise, then destroy. Moneypenny has the shredder.',
   ].join('\n');
   briefType?.cancel();
-  briefType = Fx.typewriter($('brief-type'), text, { cps: 70, onKey: () => sfx.key() });
+  const writer = Fx.typewriter($('brief-type'), text, { cps: 70, onKey: () => sfx.key() });
+  // The reading interval starts after the final character. Skip works during either phase.
+  const done = new Promise((resolve) => {
+    let timer;
+    let skipped = false;
+    writer.done.then(() => {
+      if (!skipped) timer = setTimeout(resolve, 3000);
+    });
+    briefType = {
+      cancel() {
+        skipped = true;
+        clearTimeout(timer);
+        writer.cancel();
+        resolve();
+      },
+    };
+  });
   const el = $('briefing');
   el.classList.add('is-on');
   el.setAttribute('aria-hidden', 'false');
   document.querySelector('.deck').inert = true;
   el.focus({ preventScroll: true });
-  return briefType.done;
+  return done;
 }
 function hideBriefing() {
   briefType?.cancel();
@@ -778,8 +792,7 @@ async function startRound(i) {
   agent.setMood('listen');
 
   // The briefing covers the switch while the engine changes track and hides the move.
-  const typed = showBriefing(g, i, round, song);
-  const minCard = Promise.all([typed, Fx.wait(Fx.reducedMotion() ? 0 : 1600)]);
+  const minCard = showBriefing(g, i, round, song);
   const current = () => app.game === g && g.index === i;
   g.loading = (async () => {
     try {
@@ -1129,23 +1142,23 @@ function renderResults(g, previousBest, newCheat) {
     const lead = Object.assign(document.createElement('span'), { className: 'leader' });
     dt.textContent = k;
     dd.textContent = v;
-    dt.style.setProperty('--d', `${0.4 + i * 0.35}s`);
-    lead.style.setProperty('--d', `${0.45 + i * 0.35}s`);
-    dd.style.setProperty('--d', `${0.55 + i * 0.35}s`);
+    dt.style.setProperty('--d', `${0.12 + i * 0.12}s`);
+    lead.style.setProperty('--d', `${0.15 + i * 0.12}s`);
+    dd.style.setProperty('--d', `${0.18 + i * 0.12}s`);
     dl.append(dt, lead, dd);
   });
-  rows.forEach((_, i) => setTimeout(() => app.screen === 'results' && sfx.tick(), 400 + i * 350));
+  rows.forEach((_, i) => setTimeout(() => app.screen === 'results' && sfx.tick(), 180 + i * 120));
 
   const list = $('rounds');
   list.replaceChildren();
   g.results.forEach((r, i) => {
     const li = document.createElement('li');
     li.className = 'round-row';
-    li.style.setProperty('--d', `${2.6 + i * 0.12}s`);
+    li.style.setProperty('--d', `${0.95 + i * 0.075}s`);
     const tu = G.toUnit(r.round.freq) * 100;
     const gu = G.toUnit(r.guess) * 100;
     const miss = !r.hit ? `<span class="rr-miss" style="left:${Math.min(tu, gu)}%;width:${Math.abs(tu - gu)}%"></span>` : '';
-    li.innerHTML = `<span class="rr-n">${String(i + 1).padStart(2, '0')}</span><span class="rr-axis" title="">${miss}<span class="rr-truth${r.round.gainDb < 0 ? ' is-cut' : ''}" style="left:${tu}%"></span><span class="rr-guess" style="left:${gu}%"></span></span><span class="rr-grade" data-grade="${r.grade.id}">${r.grade.label.toUpperCase()}</span>`;
+    li.innerHTML = `<span class="rr-n">${String(i + 1).padStart(2, '0')}</span><span class="rr-axis" title="">${miss}<span class="rr-truth${r.round.gainDb < 0 ? ' is-cut' : ''}" style="left:${tu}%"></span><span class="rr-guess" style="left:${gu}%"></span></span><span class="rr-target">${G.formatHz(r.round.freq)}</span><span>${G.formatHz(r.guess)}</span><span class="rr-grade" data-grade="${r.grade.id}">${r.grade.label.toUpperCase()}</span>`;
     li.querySelector('.rr-axis').title = `${r.round.codename}: answer ${G.formatHz(r.round.freq)}, you said ${G.formatHz(r.guess)}`;
     list.append(li);
   });
@@ -1164,7 +1177,7 @@ function renderResults(g, previousBest, newCheat) {
       const st = stage.getBoundingClientRect();
       sparks.burst((v.left + v.width / 2 - st.left) / s, (v.top + v.height * 0.3 - st.top) / s, { count: rank.letter === 'S' ? 200 : 110, power: 1.4 });
     }
-  }, 400 + rows.length * 350);
+  }, 180 + rows.length * 120);
 }
 
 $('btn-again').addEventListener('click', () => app.game && startGame(app.game.modeId));
@@ -1213,7 +1226,7 @@ document.addEventListener('keydown', (e) => {
   const onButton = document.activeElement?.tagName === 'BUTTON';
   if (app.game.phase === 'loading' || app.game.phase === 'switching') {
     e.preventDefault();
-    if (e.key === 'Enter') briefType?.cancel();
+    if (e.key === 'Enter' && !e.repeat) briefType?.cancel();
     return;
   }
   if (e.key === ' ') {
