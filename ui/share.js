@@ -5,7 +5,7 @@ const Share = (() => {
 
   /**
    * Draw the card and resolve to a PNG Blob. `agent` is a canvas with the agent already
-   * rendered in his rank pose; it is blown up with no smoothing, as the game draws him.
+   * rendered in his rank pose; its destination is independent of the backing resolution.
    */
   async function card({ mode, total, rank, results, rounds, day, agent }) {
     await document.fonts.ready;
@@ -15,7 +15,7 @@ const Share = (() => {
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingQuality = 'high';
 
     ctx.fillStyle = '#05080a';
     ctx.fillRect(0, 0, W, H);
@@ -35,7 +35,7 @@ const Share = (() => {
       ctx.lineTo(480, y);
       ctx.stroke();
     }
-    if (agent) ctx.drawImage(agent, 0, 0, agent.width, agent.height, 40, 110, agent.width * 2.1, agent.height * 2.1);
+    if (agent) ctx.drawImage(agent, 0, 0, agent.width, agent.height, 40, 110, 399, 494);
 
     // The HQ lockup: GOLDEN in white, EARS in gold, 00dB beside it.
     ctx.textBaseline = 'alphabetic';

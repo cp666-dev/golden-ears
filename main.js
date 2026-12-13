@@ -1,5 +1,5 @@
 // Golden Ears: the app. Boots the engine behind the gun barrel, keeps HQ, runs missions and
-// the debrief. Engine work lives in logic.js, the rules in game.js, the agent in ui/poly.js.
+// the debrief. Engine work lives in logic.js, the rules in game.js, the agent in ui/portrait.js.
 
 const G = globalThis.GoldenGame;
 const L = globalThis.AddOnLogic;
@@ -54,14 +54,10 @@ fitStage();
 // Agent and the three viewports -----------------------------------------------------------
 const agent = new Poly.Agent();
 const views = {
-  home: new Poly.Renderer($('agent-home'), 190, 235, { background: '#07100b' }),
-  game: new Poly.Renderer($('agent-game'), 150, 150, { background: '#07100b' }),
-  results: new Poly.Renderer($('agent-results'), 190, 235, { background: '#07100b' }),
+  home: new Portrait($('agent-home'), 380, 470),
+  game: new Portrait($('agent-game'), 300, 300),
+  results: new Portrait($('agent-results'), 380, 470),
 };
-views.home.setCamera([0.7, 1.2, 3.3], [0, 0.95, 0], 50);
-views.game.setCamera([0.9, 1.3, 3.1], [0.15, 1.05, 0], 50);
-views.results.setCamera([-0.6, 1.2, 3.3], [0, 0.95, 0], 50);
-const floor = Poly.floorGrid(3, 0.5);
 let agentLast = 0;
 function agentLoop(now) {
   requestAnimationFrame(agentLoop);
@@ -71,7 +67,7 @@ function agentLoop(now) {
   agent.update(dt);
   const view = views[app.screen];
   if (!view) return;
-  view.render(agent.meshes(), floor);
+  view.render(agent);
 }
 requestAnimationFrame(agentLoop);
 
@@ -195,6 +191,7 @@ const barrelAgent = new Poly.Agent();
 const barrel = new Barrel.Sequence($('barrel'), barrelAgent);
 barrel.onTitle = () => {
   app.titleShown = true;
+  $('boot-presents').hidden = true;
   // The gold wash fades to black and the title cuts in, as the console versions did.
   $('barrel').classList.add('is-gone');
   $('boot-title').hidden = false;
@@ -426,7 +423,7 @@ function renderHome() {
   agent.setMood('listen');
 }
 
-// The agent points his mic at whatever menu item is under the cursor.
+// The agent tracks the highlighted menu item.
 $('screen-home').addEventListener('mouseover', (e) => {
   const item = e.target.closest('.menu-item');
   if (!item || item.disabled) return;
@@ -529,11 +526,10 @@ $('btn-daily-share').addEventListener('click', async () => {
   toast((await Share.copy(text)) ? 'Report filed to clipboard. Burn after pasting.' : 'Couldn’t reach the clipboard.');
 });
 
-const photoView = new Poly.Renderer($('agent-photo'), 48, 56, { background: '#2a2f3a' });
-photoView.setCamera([0.25, 1.62, 1.55], [0, 1.58, 0], 42);
+const photoView = new Portrait($('agent-photo'), 96, 112);
 function renderDossier() {
   const p = app.profile;
-  photoView.render(agent.meshes(), []);
+  photoView.render(agent);
   $('dossier-clearance').textContent = clearanceTitle(p.clearance);
   $('dossier-games').textContent = String(p.games);
   $('dossier-rounds').textContent = String(p.rounds);

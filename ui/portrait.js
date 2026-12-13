@@ -1,0 +1,115 @@
+// Agent portrait in 380 × 470 poster coordinates. Cache the ink paths across frames.
+class Portrait {
+  static paths = new Map();
+
+  constructor(canvas, w, h) {
+    canvas.width = w * 2;
+    canvas.height = h * 2;
+    this.ctx = canvas.getContext('2d');
+    this.scale = canvas.width / 380;
+    this.crop = (470 - 380 * h / w) * 0.38;
+    this.turn = this.tilt = this.lift = 0;
+  }
+
+  render(agent) {
+    const c = this.ctx;
+    const ink = '#081117', gold = '#f2c978', steel = '#466275';
+    const paint = (color, d, width) => {
+      if (!Portrait.paths.has(d)) Portrait.paths.set(d, new Path2D(d));
+      const path = Portrait.paths.get(d);
+      if (width) {
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.stroke(path);
+      } else {
+        c.fillStyle = color;
+        c.fill(path);
+      }
+    };
+    const oval = (color, x, y, rx, ry, width) => {
+      c.beginPath();
+      c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      if (width) {
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.stroke();
+      } else {
+        c.fillStyle = color;
+        c.fill();
+      }
+    };
+    const { mood, level, aim, cheats, t } = agent;
+    const tracking = mood === 'aim' || mood === 'fire';
+    const win = mood === 'celebrate';
+    const miss = mood === 'facepalm';
+    const tilt = miss ? 0.23 : win ? -0.15 : mood === 'shrug' ? -0.09 : 0;
+    this.turn += ((tracking ? aim - 0.5 : 0) - this.turn) * 0.18;
+    this.tilt += (tilt - this.tilt) * 0.16;
+    this.lift += ((tracking ? 28 : win ? 40 : 0) - this.lift) * 0.2;
+    c.setTransform(this.scale, 0, 0, this.scale, 0, -this.crop * this.scale);
+    c.fillStyle = '#102731';
+    c.fillRect(0, 0, 380, 470);
+    oval('#19434a', 204, 217, 171, 171);
+    oval('#467475', 204, 217, 183, 183, 1);
+    oval(win ? '#ffda87' : '#dca954', 204, 217, 149, 149);
+    // Horizontal slits of light through the studio blinds.
+    paint('#102731', 'M0 237H380V241H0Z M0 257H380V265H0Z M0 277H380V289H0Z M0 297H380V317H0Z');
+    c.save();
+    c.translate(0, Math.sin(t * 2) * 2 - level * 4);
+    // Dinner jacket and satin lapels.
+    paint(ink, 'M-15 490L9 373Q13 352 44 338L135 296L235 294L330 343Q356 354 363 391L393 490Z');
+    paint('#263e50', 'M0 468L14 371Q20 351 52 340L135 299L64 359L39 458L42 383Z M276 327L337 354L356 383L316 357L292 402Z');
+    paint('#e5e3d7', 'M123 301L144 263L227 270L260 318L225 475Z');
+    paint('#97b1b5', 'M135 292L221 337L246 304L240 371L219 347L191 388Z');
+    paint('#304957', 'M126 285L69 334L100 340L70 356L213 467Z M247 298L291 337L269 343L292 358L231 459Z');
+    paint('#122330', 'M126 291L89 331L202 451Z M247 304L278 334L235 435Z');
+    paint(ink, 'M178 330L218 342L249 326L252 366L220 354L183 373Z');
+    paint(steel, 'M183 335L208 344L185 341Z M214 342H226V346H214Z');
+    paint(gold, 'M297 396L330 383L339 393Z');
+    paint('#754233', 'M137 207L234 250L229 305L217 331L136 284Z');
+
+    c.save();
+    c.translate(181 + this.turn * 22, 269 + this.tilt * 40);
+    c.rotate(this.tilt + this.turn * 0.14 + Math.sin(t * 2.6) * 0.013);
+    if (cheats.bigHead) c.scale(1.2, 1.2);
+    c.translate(-181, -269);
+    // Three-quarter profile, lit from the right.
+    paint('#ad6241', 'M109 135L227 87L267 120L277 170L268 202L274 226L260 269L235 293L204 289L144 249L117 216Z');
+    paint('#f2ac70', 'M172 124L246 104L266 126L274 170L258 204L270 226L257 266L236 286L218 281L201 251L209 220L181 203Z');
+    paint('#ffd69a', 'M208 123L248 110L266 130L272 161L254 158L249 137Z M221 212L240 201L232 220L205 233Z M234 264L254 258L240 277Z');
+    paint('#69392f', 'M241 182L263 218L241 226L229 219L244 218Z M177 219L201 241L196 256L213 279L163 242Z');
+    paint('#ffce8d', 'M248 183L271 215L249 219Z');
+    paint(ink, win ? 'M207 237Q234 247 261 234Q230 261 207 237Z' : 'M211 242L235 237L259 238L248 242Z');
+    paint('#a15c41', 'M227 248H250L235 253Z');
+    // Swept hair, temple and rim light.
+    paint(ink, 'M136 237Q90 216 87 145L76 151L91 116L79 119Q97 77 152 69Q191 49 247 67L274 58L265 77L289 71Q279 109 237 115L174 121L158 151L157 202L139 183Z');
+    paint('#345260', 'M92 119Q132 64 233 78L265 72Q220 93 167 89L190 94Q128 93 92 119Z M145 122L195 100L156 124L146 163Z');
+    paint('#668992', 'M112 96Q156 58 223 76Q156 73 112 96Z');
+    // Smoked lenses.
+    paint(ink, 'M116 155L171 163Q203 156 236 164L247 164Q266 157 286 161L281 176L273 198Q257 204 251 193L242 174L235 175L223 198Q208 210 183 199L165 174L116 164Z');
+    paint(steel, 'M174 168L221 167L190 193Z M251 167L278 165L258 185Z');
+    paint('#b8dbd8', 'M181 169L194 168L184 177Z M199 168H203L190 183Z M255 168H263L257 174Z');
+    paint(gold, 'M153 162L176 165V168L153 166Z');
+    // Over-ear monitors.
+    paint(ink, 'M100 184Q66 55 191 53Q243 54 260 79Q203 58 159 88Q117 116 121 183Z');
+    paint(gold, 'M100 166Q81 60 189 57Q109 70 109 164Z');
+    oval(ink, 117, 193, 42, 54);
+    oval('#345260', 108, 192, 33, 47);
+    oval(gold, 105, 192, 29, 43);
+    oval('#91602d', 101, 193, 24, 38);
+    oval(ink, 104, 191, 23, 35);
+    oval('#233d4b', 101, 191, 18, 30);
+    paint(gold, 'M92 187H95V197H92Z M99 179H102V204H99Z M106 184H109V199H106Z');
+
+    // Boom pivots toward the selected frequency.
+    c.translate(108, 222);
+    c.rotate(-this.lift / 350 + this.turn * 0.23 + agent.recoil * 0.12);
+    paint(ink, 'M0 0Q13 66 94 48', 9);
+    paint(cheats.goldenMic ? gold : '#70969e', 'M0 0Q13 66 94 48', 3);
+    oval(ink, 101, 46, 20, 12);
+    oval(cheats.goldenMic ? gold : '#344e5b', 101, 44, 16, 8);
+    oval('#78ebcd', 111, 43, 2, 2);
+    c.restore();
+    c.restore();
+  }
+}

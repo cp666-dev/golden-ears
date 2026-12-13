@@ -47,9 +47,10 @@ inside a mission.
 | `game.js` | The rules: dealing, scoring, hints, ranks, profile, and the mission codenames and radio lines. Pure functions. |
 | `logic.js` | Everything that talks to the engine. |
 | `main.js` | The screens and the flow between them: boot, HQ, missions, debrief. |
-| `ui/poly.js` | A software 3D renderer (vertex snapping, 15-bit colour, flat shading) and the agent model with its poses. |
+| `ui/portrait.js` | The animated vector portrait used in HQ, missions, the dossier and results. |
+| `ui/poly.js` | Agent pose state and the software 3D renderer for the opening silhouette. |
 | `ui/barrel.js` | The opening: dots, the microphone-grille barrel, the agent's walk and draw, the gold wash. |
-| `ui/field.js` | The scope: a pixel spectrum analyser with bands, hint shutters, the reveal curve and explore. |
+| `ui/field.js` | The scope: a spectrum analyser with bands, hint shutters, the reveal curve and explore. |
 | `ui/fx.js` | Square-wave interface sounds, pixel sparks, counters, the typewriter. |
 | `ui/share.js` | The 1200 x 630 mission report card and the copy-to-clipboard text. |
 | `audio/` | Four original loops and `songs.json`, made by `tools/render-music.mjs`. |

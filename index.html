@@ -55,7 +55,7 @@
       <div class="hq">
         <div class="hq-agent">
           <div class="viewport viewport-lg">
-            <canvas id="agent-home" class="pixels" aria-hidden="true"></canvas>
+            <canvas id="agent-home" aria-hidden="true"></canvas>
             <span class="viewport-tag">MI6 · ACOUSTICS DIVISION</span>
           </div>
           <div class="hq-ticker" id="hq-ticker" aria-live="polite"></div>
@@ -119,7 +119,7 @@
       <div class="mission">
         <aside class="mission-side">
           <div class="viewport">
-            <canvas id="agent-game" class="pixels" aria-hidden="true"></canvas>
+            <canvas id="agent-game" aria-hidden="true"></canvas>
             <span class="viewport-tag" id="agent-tag">AGENT CAM</span>
           </div>
           <div class="radio" id="radio" aria-live="polite">
@@ -136,7 +136,7 @@
             <div class="field-timer" id="field-timer" aria-hidden="true"><span class="timer-k">BONUS</span><span class="timer-bar"><i id="timer-fill"></i></span><span class="timer-v" id="timer-label">+150</span></div>
           </div>
           <div class="field" id="field" tabindex="0" role="slider" aria-label="Your guess" aria-valuemin="20" aria-valuemax="20000" aria-valuetext="No guess yet">
-            <canvas class="field-canvas pixels" id="field-canvas" aria-hidden="true"></canvas>
+            <canvas class="field-canvas" id="field-canvas" aria-hidden="true"></canvas>
             <div class="field-regions" id="field-regions" aria-hidden="true"></div>
             <div class="field-axis" id="field-axis" aria-hidden="true"></div>
             <div class="field-cursor" id="field-cursor" aria-hidden="true"><span class="cursor-line"></span><span class="cursor-tag" id="cursor-tag">1 kHz</span></div>
@@ -182,7 +182,7 @@
       <div class="status">
         <div class="status-side">
           <div class="viewport viewport-lg">
-            <canvas id="agent-results" class="pixels" aria-hidden="true"></canvas>
+            <canvas id="agent-results" aria-hidden="true"></canvas>
             <span class="viewport-tag" id="results-tag">DEBRIEF</span>
           </div>
         </div>
@@ -236,7 +236,7 @@
         <span class="stamp stamp-corner">EYES ONLY</span>
         <button class="folder-close" data-close aria-label="Close">✕</button>
         <div class="dossier-head">
-          <div class="photo"><canvas id="agent-photo" class="pixels" width="96" height="112" aria-hidden="true"></canvas></div>
+          <div class="photo"><canvas id="agent-photo" width="96" height="112" aria-hidden="true"></canvas></div>
           <div class="dossier-id">
             <h2 class="folder-title" id="dossier-title">Agent 00dB</h2>
             <p class="folder-line">CLEARANCE: <b id="dossier-clearance">TRAINEE</b></p>
@@ -311,13 +311,14 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <canvas class="sparks" id="sparks" aria-hidden="true"></canvas>
   </div>
-  <div class="crt" aria-hidden="true"></div>
+
   </div>
 
   <script src="vendor/luna.global.js"></script>
   <script src="game.js"></script>
   <script src="logic.js"></script>
   <script src="ui/poly.js"></script>
+  <script src="ui/portrait.js"></script>
   <script src="ui/fx.js"></script>
   <script src="ui/field.js"></script>
   <script src="ui/barrel.js"></script>

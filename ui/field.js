@@ -1,27 +1,27 @@
 // Golden Ears: the scope. A log frequency axis from 20 Hz to 20 kHz drawn like a console
 // spectrum analyser: one low-resolution canvas for the grid, the bars, the hint shutters and
-// the reveal curve, and DOM for anything with text, so the pixel font stays crisp.
+// the reveal curve, and DOM for anything with text, so the type stays crisp.
 
 const Field = (() => {
   const G = globalThis.GoldenGame;
   const $ = (id) => document.getElementById(id);
 
   const INK = {
-    bg: '#06100a',
-    grid: '#0f2a18',
-    gridMajor: '#17402a',
-    bar: '#1f6b3a',
-    barHot: '#48c070',
-    barDim: '#123a21',
-    band: '#0b1f12',
-    bandHover: '#1a5a30',
-    bandPicked: '#8dd89a',
-    shutter: 'rgba(3, 8, 5, 0.82)',
+    bg: '#09151c',
+    grid: '#152731',
+    gridMajor: '#284352',
+    bar: '#28625f',
+    barHot: '#78ebcd',
+    barDim: '#19373c',
+    band: '#25434d',
+    bandHover: '#225955',
+    bandPicked: '#559c90',
+    shutter: 'rgba(6, 14, 21, 0.82)',
     pin: '#f4f4ec',
-    truth: '#e4bd5a',
+    truth: '#f2c978',
     cut: '#9fc3e6',
     ghost: '#b7c9bd',
-    zero: '#2a5a3a',
+    zero: '#42706e',
   };
 
   class FrequencyField {
@@ -87,9 +87,9 @@ const Field = (() => {
       const scale = Number(document.documentElement.style.getPropertyValue('--stage-scale')) || 1;
       this.w = Math.max(1, r.width / scale);
       this.h = Math.max(1, r.height / scale);
-      // Half resolution: pixels twice the size, like a 320-wide frame buffer blown up.
-      this.canvas.width = Math.max(2, Math.round(this.w / 2));
-      this.canvas.height = Math.max(2, Math.round(this.h / 2));
+      // Match stage units so grid lines stay aligned with DOM labels.
+      this.canvas.width = Math.max(2, Math.round(this.w));
+      this.canvas.height = Math.max(2, Math.round(this.h));
       this.drawRegions();
       this.drawAxis();
       this.place(this.pin, this.guessHz);
@@ -98,7 +98,13 @@ const Field = (() => {
 
     place(el, hz) {
       if (hz == null) return;
-      el.style.transform = `translateX(${Math.round(this.xOf(hz))}px)`;
+      const x = Math.round(this.xOf(hz));
+      el.style.transform = `translateX(${x}px)`;
+      if (el === this.cursor || el === this.truth) {
+        // Keep the line on the frequency while its label clears the plot edges.
+        const margin = (el === this.cursor ? this.cursorTag : el.querySelector('.truth-tag')).offsetWidth / 2 + 6;
+        el.style.setProperty('--tag-offset', `${Math.max(margin, Math.min(this.w - margin, x)) - x}px`);
+      }
     }
 
     drawRegions() {
@@ -124,7 +130,7 @@ const Field = (() => {
         const el = document.createElement('span');
         el.className = 'axis-label';
         el.textContent = G.formatAxis(hz);
-        el.style.left = `${Math.round(Math.min(this.w - 14, Math.max(12, this.xOf(hz))))}px`;
+        el.style.left = `${Math.round(Math.min(this.w - 20, Math.max(16, this.xOf(hz))))}px`;
         this.axisEl.append(el);
       }
     }
@@ -185,8 +191,8 @@ const Field = (() => {
       }
       const snapped = this.resolve(hz);
       this.cursor.classList.add('is-on');
-      this.place(this.cursor, snapped);
       this.cursorTag.textContent = G.formatHz(snapped);
+      this.place(this.cursor, snapped);
       this.highlightRegion(G.regionOf(snapped).id);
       if (snapped !== this.hoverHz) {
         this.hoverHz = snapped;
@@ -249,8 +255,8 @@ const Field = (() => {
     showExplore(hz) {
       this.exploreHz = hz;
       this.cursor.classList.add('is-on');
-      this.place(this.cursor, hz);
       this.cursorTag.textContent = `HEARING ${G.formatHz(hz)}`;
+      this.place(this.cursor, hz);
       this.highlightRegion(G.regionOf(hz).id);
     }
 
@@ -425,7 +431,7 @@ const Field = (() => {
 
       // Hint shutters close in from the edges; the soft play-area mask is always there.
       const shut = (fromX, toX, alpha) => {
-        ctx.fillStyle = `rgba(3, 8, 5, ${alpha})`;
+        ctx.fillStyle = `rgba(6, 14, 21, ${alpha})`;
         ctx.fillRect(fromX, 0, toX - fromX, bottom);
       };
       if (!this.round) {
@@ -453,36 +459,33 @@ const Field = (() => {
         const scale = (plotH * 0.42) / 12;
         const color = this.round.gainDb < 0 ? INK.cut : INK.truth;
         const upto = Math.round(W * this.curveProgress);
-        let prevY;
-        for (let x = 0; x <= upto; x++) {
-          const db = G.bellDb(G.fromUnit(x / W), this.round.freq, this.round.gainDb, this.round.q);
-          const y = Math.round(zero - db * scale);
-          ctx.fillStyle = color;
-          if (prevY != null && Math.abs(y - prevY) > 1) {
-            const y0 = Math.min(y, prevY);
-            ctx.fillRect(x, y0, 1, Math.abs(y - prevY) + 1);
-          } else ctx.fillRect(x, y, 1, 2);
-          // Fill under the boost / over the cut, dithered.
-          if ((x + y) % 2 === 0) {
-            ctx.fillStyle = this.round.gainDb < 0 ? 'rgba(159,195,230,0.25)' : 'rgba(228,189,90,0.28)';
-            const yFrom = Math.min(y, zero);
-            ctx.fillRect(x, yFrom, 1, Math.abs(zero - y));
+        const trace = (frequency, end) => {
+          ctx.beginPath();
+          for (let x = 0; x <= end; x++) {
+            const db = G.bellDb(G.fromUnit(x / W), frequency, this.round.gainDb, this.round.q);
+            ctx.lineTo(x, zero - db * scale);
           }
-          prevY = y;
-        }
-        // Explore ghost: where the boost is being heard right now.
+        };
+        ctx.save();
+        trace(this.round.freq, upto);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.lineTo(upto, zero);
+        ctx.lineTo(0, zero);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.17;
+        ctx.fill();
         if (this.exploreHz != null) {
-          ctx.fillStyle = INK.ghost;
-          for (let x = 0; x < W; x += 2) {
-            const db = G.bellDb(G.fromUnit(x / W), this.exploreHz, this.round.gainDb, this.round.q);
-            ctx.fillRect(x, Math.round(zero - db * scale), 1, 1);
-          }
+          trace(this.exploreHz, W);
+          ctx.globalAlpha = 0.85;
+          ctx.strokeStyle = INK.ghost;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 5]);
+          ctx.stroke();
         }
+        ctx.restore();
       }
-
-      // Scanline pass over the scope only: every other row darker.
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      for (let y = 0; y < H; y += 2) ctx.fillRect(0, y, W, 1);
     }
   }
 
