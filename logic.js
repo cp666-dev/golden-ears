@@ -235,6 +235,40 @@ const AddOnLogic = (() => {
     return push;
   }
 
+  // Where to run ---------------------------------------------------------------------------
+  // Universe hosts the Add On's own files as a site, without the meta tags eject-wasm adds,
+  // so the page decides for itself: LUNA when LUNA opened it, the page's own rules on this
+  // computer, and the web engine published beside the site anywhere else.
+  const WASM_ROOT = '/apps/luna/wasm/';
+  /** The engine last tested with this build: used if the host can't say which is latest. */
+  const WASM_FALLBACK = '1_0_0_16';
+
+  /**
+   * How to connect, from the page's address. `{ engine: 'wasm' }` means boot the web engine
+   * from the host; `null` means leave it to Luna.connect() (LUNA's ?port=, ?engine=, the
+   * eject's meta tags, or LUNA on localhost).
+   */
+  function engineChoice(loc, { hasEngineMeta = false } = {}) {
+    const params = new URLSearchParams(loc.search ?? '');
+    if (params.has('port') || params.has('engine') || hasEngineMeta) return null;
+    const host = (loc.hostname ?? '').toLowerCase();
+    if (!host || host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.local')) return null;
+    if (loc.protocol !== 'https:') return null;
+    return { engine: 'wasm' };
+  }
+
+  /** The newest engine 1 the host publishes, from its latest.json; the tested one if not. */
+  async function latestEngineUrl(fetchJson) {
+    try {
+      const doc = await fetchJson(`${WASM_ROOT}latest.json`);
+      const v = doc?.latest?.['1'];
+      if (typeof v === 'string' && /^1_\d+_\d+_\d+$/.test(v)) return `${WASM_ROOT}${v}/`;
+    } catch {
+      // fall through to the tested engine
+    }
+    return `${WASM_ROOT}${WASM_FALLBACK}/`;
+  }
+
   // Spark ---------------------------------------------------------------------------------
   // The "improve your ear" offer: the same flow Vocal Doctor settled on. The test partner's
   // Impact link lands on the Spark product page; the same partner ids as a deep link (`u=`)
@@ -274,6 +308,10 @@ const AddOnLogic = (() => {
   }
 
   return {
+    WASM_ROOT,
+    WASM_FALLBACK,
+    engineChoice,
+    latestEngineUrl,
     SPARK,
     offerLink,
     openOffer,

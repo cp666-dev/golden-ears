@@ -151,6 +151,35 @@ describe('rig', () => {
   });
 });
 
+describe('where to run', () => {
+  const at = (href) => {
+    const u = new URL(href);
+    return { protocol: u.protocol, hostname: u.hostname, search: u.search };
+  };
+
+  it('boots the web engine when hosted as a site', () => {
+    expect(logic.engineChoice(at('https://universe-sites.stage.uaudio.com/sites/com.cp.golden_ears/index.html'))).toEqual({ engine: 'wasm' });
+  });
+
+  it('leaves LUNA, localhost, explicit engines and ejected builds to Luna.connect', () => {
+    expect(logic.engineChoice(at('ua-content://com.cp.golden_ears/index.html?port=4718&target=app'))).toBeNull();
+    expect(logic.engineChoice(at('https://example.com/index.html?port=4718'))).toBeNull();
+    expect(logic.engineChoice(at('http://localhost:8790/index.html'))).toBeNull();
+    expect(logic.engineChoice(at('http://127.0.0.1:8820/index.html'))).toBeNull();
+    expect(logic.engineChoice(at('https://example.com/index.html?engine=mock'))).toBeNull();
+    expect(logic.engineChoice(at('https://universe-sites.stage.uaudio.com/x/index.html'), { hasEngineMeta: true })).toBeNull();
+    expect(logic.engineChoice(at('http://example.com/index.html'))).toBeNull();
+  });
+
+  it('takes the latest engine the host names, and falls back to the tested one', async () => {
+    expect(await logic.latestEngineUrl(async () => ({ schema: 1, latest: { 1: '1_0_0_17' } }))).toBe('/apps/luna/wasm/1_0_0_17/');
+    const fallback = `/apps/luna/wasm/${logic.WASM_FALLBACK}/`;
+    expect(await logic.latestEngineUrl(async () => { throw new Error('403'); })).toBe(fallback);
+    expect(await logic.latestEngineUrl(async () => ({ latest: { 2: '2_0_0_1' } }))).toBe(fallback);
+    expect(await logic.latestEngineUrl(async () => ({ latest: { 1: '../../evil' } }))).toBe(fallback);
+  });
+});
+
 describe('Spark offer', () => {
   it('opens the Spark Monthly cart through the partner link, tagged with this Add On', () => {
     expect(logic.offerLink()).toMatchObject({

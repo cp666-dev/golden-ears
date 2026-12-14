@@ -220,6 +220,17 @@ function maybePressStart() {
 }
 
 async function connect() {
+  // Hosted on Universe the page has no eject meta tags: boot the web engine published beside it.
+  const choice = L.engineChoice(location, { hasEngineMeta: !!document.querySelector('meta[name="luna-engine"]') });
+  if (choice) {
+    bootStatus('STARTING THE WEB ENGINE', 0.02);
+    const engineUrl = await L.latestEngineUrl(async (url) => {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      return res.json();
+    });
+    return Luna.connect({ engine: 'wasm', engineUrl });
+  }
   for (let attempt = 0; ; attempt++) {
     try {
       return await Luna.connect();
