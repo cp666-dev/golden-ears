@@ -272,7 +272,7 @@ const GoldenGame = (() => {
 
   /**
    * Magnitude in dB of LUNA's bell at `hz`, from the RBJ peaking filter at 48 kHz. Close
-   * enough to Qi EQ's own curve to draw the reveal.
+   * enough to the LUNA Channel EQ's own curve to draw the reveal.
    */
   function bellDb(hz, f0, gainDb, q, sampleRate = 48000) {
     const A = 10 ** (gainDb / 40);

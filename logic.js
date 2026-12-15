@@ -1,6 +1,6 @@
 // Golden Ears: everything that talks to LUNA's engine. No DOM, so the tests drive it against
 // Luna.MockEngine. The game keeps a session of its own: one muted track per song and a
-// Qi EQ on the master bus whose band 4 is the hidden move.
+// LUNA Channel EQ on the master bus whose band 4 is the hidden move.
 
 const AddOnLogic = (() => {
   /** Fixed package uid, so the game finds its own session again instead of making another. */
@@ -8,7 +8,7 @@ const AddOnLogic = (() => {
   const SESSION_NAME = 'Golden Ears';
   const TRACK_PREFIX = 'Golden Ears · ';
   /**
-   * The EQ that hides the move. The web engine has Qi EQ on its own; desktop LUNA has it only
+   * The EQ that hides the move. The web engine has the LUNA Channel EQ as a plug-in of its own; desktop LUNA has it only
    * as LUNA Channel's Equalizer module, with the same controls under an `eq_` prefix. The
    * first one the catalog has wins.
    */
@@ -50,7 +50,7 @@ const AddOnLogic = (() => {
    * Make sure every song has its track and clip and the master has its EQ. Safe to run on a
    * session that already has some or all of it. `loadBytes(song)` resolves to a File or Blob.
    */
-  /** Which EQ this engine can load: the first of EQS the catalog lists, else Qi EQ. */
+  /** Which EQ this engine can load: the first of EQS the catalog lists, else the standalone LUNA Channel EQ. */
   function pickEq(plugins) {
     const ids = new Set((plugins?.items ?? []).map((p) => p.id));
     return EQS.find((e) => ids.has(e.id)) ?? EQS[0];
@@ -118,7 +118,7 @@ const AddOnLogic = (() => {
     return c;
   }
 
-  /** A band control: `b4_freq` on Qi EQ, `eq_b4_freq` inside LUNA Channel. */
+  /** A band control: `b4_freq` on the standalone LUNA Channel EQ, `eq_b4_freq` inside LUNA Channel. */
   const bandId = (rig, b, part) => `${rig.eq?.prefix ?? ''}b${b}_${part}`;
   const band = (rig, part) => param(rig, bandId(rig, 4, part));
 

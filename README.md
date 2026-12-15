@@ -1,7 +1,7 @@
 # Golden Ears
 
 An ear-training game for LUNA, dressed as a 1997 console spy game. A real mix plays through
-LUNA's Qi EQ with one band pushed (or, on the hardest tier, cut). Every round starts flat; the
+the LUNA Channel EQ with one band pushed (or, on the hardest tier, cut). Every round starts flat; the
 player flicks to EQ, points a microphone at the frequency on the scope, and fires. The reveal
 draws the real EQ curve, stamps a verdict, and lets the player drag the boost anywhere to hear
 it. M and Q talk them through it on the radio.
@@ -35,7 +35,7 @@ inside a mission.
   `ownSession`). Opening it in LUNA closes the session that was open, as any app does.
 - One stereo track per song, each with its loop as a clip; switching songs mutes the others and
   restarts from the top.
-- A Qi EQ on the master bus. Band 4 is the hidden move; bypassing the plugin is the Flat side
+- A LUNA Channel EQ on the master bus. Band 4 is the hidden move; bypassing the plugin is the Flat side
   of the switch, and the EQ goes out of circuit before each round's move is set. Boosts pull
   the plugin's output down by 30% of the gain, so loudness alone doesn't give the answer away.
 - The master meter drives the level meter, the scope's bars and the agent's bob.
@@ -78,7 +78,7 @@ boost there would be inaudible), or clicks at the loop point.
 
 ## On the web
 
-The web engine carries exactly the nine plug-ins this needs (Qi EQ is one). It must be served
+The web engine carries exactly the nine plug-ins this needs (the LUNA Channel EQ is one). It must be served
 with cross-origin isolation (the ejected `serve.py` does this) and opened in desktop Chrome. The
 first visit downloads about 25 MB of engine; sessions and the player's dossier live in that
 site's browser storage.

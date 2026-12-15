@@ -14,7 +14,7 @@ const wav = (name) => new File([new Uint8Array(64)], name);
 
 /**
  * The mock's plugins carry two controls; give the EQ the ones the game drives, as LUNA's has.
- * `prefix` is '' for Qi EQ and 'eq_' for the module inside LUNA Channel, which also gets the
+ * `prefix` is '' for the standalone LUNA Channel EQ and 'eq_' for the module inside LUNA Channel, which also gets the
  * channel's slot controls.
  */
 function addEqControls(engine, slotPath, prefix = '') {
@@ -37,12 +37,12 @@ function addEqControls(engine, slotPath, prefix = '') {
 
 const CHANNEL_ID = 'uaudio_luna_channel';
 
-/** A mock LUNA with Qi EQ (the web), or with only LUNA Channel (the desktop). */
+/** A mock LUNA with the standalone LUNA Channel EQ (the web), or with only LUNA Channel (the desktop). */
 async function connected({ withRig = true, desktop = false } = {}) {
   const engine = new Luna.MockEngine();
   engine.addSession('abc', { name: 'Demo', tracks: [] });
   const eqId = desktop ? CHANNEL_ID : logic.EQ_ID;
-  engine.addPlugin(eqId, { name: desktop ? 'LUNA Channel' : 'Qi EQ' });
+  engine.addPlugin(eqId, { name: desktop ? 'LUNA Channel' : 'LUNA Channel EQ' });
   await engine.settled();
   const luna = await Luna.connect({ port_: engine.port() });
   await luna.plugins.load();
@@ -116,7 +116,7 @@ describe('rig', () => {
     expect(rig.tracks.size).toBe(2);
   });
 
-  it('picks Qi EQ on the web and LUNA Channel on the desktop', async () => {
+  it('picks the standalone LUNA Channel EQ on the web and LUNA Channel on the desktop', async () => {
     const web = await connected({ withRig: false });
     expect(logic.pickEq(web.luna.plugins).id).toBe(logic.EQ_ID);
     const desk = await connected({ withRig: false, desktop: true });
